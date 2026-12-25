@@ -2,7 +2,7 @@
 bl_info = {
     "name": "DESTROYER 4500",
     "author": "DESTROYER 4500 contributors",
-    "version": (3, 7, 3),
+    "version": (3, 7, 4),
     "blender": (5, 2, 0),
     "location": "View3D > Sidebar (N) > DESTROYER 4500",
     "description": 'Material-based mesh fracture for Blender (snow, stone, glass, metal, wood, ceramic), impact effects, custom shape cuts and a new-vertex budget. Existing outer UVs are preserved; new faces use a separate UV tile.',
@@ -1549,6 +1549,17 @@ def _card(layout, title, icon="NONE", icon_value=0):
     return box
 
 
+def _group(layout, title, icon="NONE", icon_value=0):
+    """Lightweight native panel heading; child panels already supply a frame."""
+    layout.separator()
+    col = layout.column()
+    if icon_value:
+        col.label(text=title, icon_value=icon_value)
+    else:
+        col.label(text=title, icon=icon)
+    return col
+
+
 def _hint(layout, *lines, icon="NONE"):
     col = layout.column()
     col.scale_y = 0.8
@@ -1572,56 +1583,69 @@ class VIEW3D_PT_slicer(bpy.types.Panel):
         obj = context.object
         p = PR.PRESETS[s.preset]
 
-        box = layout.box()
-        box.prop(s, "preset", text="")
-        _hint(box, p["hint"])
-
-        # the actions are always here, whatever is selected: unusable ones go grey
         helper = obj is not None and (obj.get(ZONE_TAG) or obj.get(MARKER_TAG))
         piece = obj is not None and obj.type == "MESH" and engine.is_piece(obj)
         model = obj is not None and obj.type == "MESH" and not helper and not piece
         fam = _current_family(context)
         src = _source_of(obj) if piece else (_family_source(fam) if fam else None)
+
+        # The selection card stays in the same place as the controls change.
+        target = layout.box()
         if piece:
-            box = _card(layout, 'Piece of "%s"' % (src.name if src else "?"), icon_value=IC.id("piece"))
+            target.label(text='Fracture piece', icon_value=IC.id("piece"))
+            target.label(text=src.name if src else obj.name)
         elif model:
-            box = _card(layout, "«%s»" % obj.name, icon="OUTLINER_OB_MESH")
+            target.label(text='Source mesh', icon="OUTLINER_OB_MESH")
+            target.label(text=obj.name)
         elif src is not None:
-            box = _card(layout, 'Pieces of "%s"' % src.name, icon_value=IC.id("piece"))
+            target.label(text='Fracture family', icon_value=IC.id("piece"))
+            target.label(text=src.name)
         else:
-            box = _card(layout, 'Select a mesh object.', icon="INFO")
-        col = box.column(align=True)
-        col.scale_y = 1.3
-        col.operator("object.slicer_fracture", text='Fracture this piece' if piece else 'Fracture',
-                     icon_value=IC.id("piece" if piece else "fracture"))
-        r = col.row(align=True)
-        r.operator("object.slicer_recut", text='Recut entire object', icon_value=IC.id("recut"))
-        op = r.operator("object.slicer_recut", text="", icon_value=IC.id("reroll"))
-        op.reroll = True
-        col.operator("object.slicer_remove", text='Remove pieces', icon_value=IC.id("remove"))
-        box.operator("object.slicer_select_cuts", text='Select fracture faces', icon_value=IC.id("select_cuts"))
+            target.label(text='No mesh selected', icon="INFO")
+            target.label(text='Select a mesh to begin.')
         if helper:
             owner, index, hit = _hit_of(obj)
-            row = box.row(align=True)
+            row = target.row(align=True)
             if hit is None:
                 row.label(text='Arrow without impact', icon="EMPTY_SINGLE_ARROW")
                 row.operator("object.delete", text="", icon="X")
             elif obj.get(ZONE_TAG):
                 row.label(text='Impact zone %d · "%s"' % (index + 1, owner.name), icon="MESH_UVSPHERE")
-                box.prop(hit, "zone_radius")
+                target.prop(hit, "zone_radius")
             else:
                 row.label(text='Impact %d · "%s"' % (index + 1, owner.name), icon="EMPTY_SINGLE_ARROW")
                 row.operator("object.slicer_hit_drop", text="", icon="X").uid = hit.uid
 
-        box = layout.box()
-        col = box.column(align=True)
-        col.prop(s, "keep_original", toggle=True, icon="HIDE_OFF")
-        col.prop(s, "boom", slider=True)
+        layout.separator()
+        setup = layout.column(align=True)
+        setup.label(text='Fracture setup', icon="TOOL_SETTINGS")
+        setup.prop(s, "preset", text="")
+        _hint(setup, *_wrap(p["hint"], 30))
+        setup.prop(s, "pieces")
+        setup.prop(s, "keep_original", icon="HIDE_OFF")
+
+        # Primary action is prominent; follow-up actions use native compact buttons.
+        primary = layout.column()
+        primary.scale_y = 1.65
+        primary.operator("object.slicer_fracture", text='Fracture Piece' if piece else 'Fracture Mesh',
+                         icon_value=IC.id("piece" if piece else "fracture"))
+        tools = layout.column(align=True)
+        row = tools.row(align=True)
+        row.operator("object.slicer_recut", text='Recut Object', icon_value=IC.id("recut"))
+        row.operator("object.slicer_recut", text="", icon_value=IC.id("reroll")).reroll = True
+        tools.operator("object.slicer_select_cuts", text='Select Fracture Faces',
+                       icon_value=IC.id("select_cuts"))
+        tools.operator("object.slicer_remove", text='Remove Pieces', icon_value=IC.id("remove"))
+
+        layout.separator()
+        preview = layout.box()
+        preview.label(text='Preview', icon="HIDE_OFF")
+        preview.prop(s, "boom", slider=True)
         if s.last_result:
-            res = box.column()
-            res.label(text=s.last_result, icon="CHECKMARK")
+            preview.separator()
+            _hint(preview, *_wrap(s.last_result, 31), icon="CHECKMARK")
             if s.last_note:
-                res.label(text=s.last_note)
+                _hint(preview, *_wrap(s.last_note, 33))
 
 
 # Colour flags of the sections, in panel order (the strip colour tags)
@@ -1644,22 +1668,24 @@ class _Section:
 class VIEW3D_PT_slicer_relief(_Section, bpy.types.Panel):
     """The relief of break faces already cut, live: right under Boom, which
     spreads the pieces to show them."""
-    bl_label = 'Fracture relief'
+    bl_label = 'Live Fracture Relief'
+    bl_order = 2
+    bl_options = {"DEFAULT_CLOSED"}
     bl_idname = "VIEW3D_PT_slicer_relief"
     flag = "relief"
 
     def draw(self, context):
         layout = self.layout
         holder = _relief_holder(context)
-        box = _card(layout, 'Live relief on existing fracture faces', icon="MOD_DISPLACE")
+        box = _group(layout, 'Surface relief', icon="MOD_DISPLACE")
         if holder is None:
-            _hint(box, 'Fracture the model first; adjust relief', 'on finished pieces without recutting.',
+            _hint(box, 'Fracture a mesh first.', 'Then refine its surface relief.',
                   icon="INFO")
             return
         members = _relief_family(holder)
         able = RF.capable(members)
         if not able:
-            _hint(box, 'These pieces were cut with an older version.', 'Recut the model to enable relief.',
+            _hint(box, 'Older fracture mesh.', 'Recut to enable live relief.',
                   icon="INFO")
             return
         r = holder.slicer_relief
@@ -1677,19 +1703,19 @@ class VIEW3D_PT_slicer_relief(_Section, bpy.types.Panel):
         row.prop(r, "ripple", text=PR.word("relief_ripple", r.ripple), slider=True)
         unit, grid = RF.scale(able)
         if r.depth > 0.0 and RF.wavelength(r.size, unit, grid)[1]:
-            _hint(box, 'The fracture mesh limits finer detail.', 'Increase Fracture or Detail and recut.',
+            _hint(box, 'Mesh limits relief detail.', 'Increase Fracture or Detail', 'and recut.',
                   icon="INFO")
         pending = RF.pending(members, LOD.DENSE)
         row = box.row()
         row.scale_y = 1.2
         row.alert = pending
         row.operator("object.slicer_relief_apply", icon="CHECKMARK")
-        _hint(box, 'Neighbors change together, preserving fit and', 'exterior crack outlines. Fracture UVs',
-              'are regenerated when applied.')
+        _hint(box, 'Shared edges stay aligned.', 'Apply to regenerate fracture UVs.')
 
 
 class VIEW3D_PT_slicer_look(_Section, bpy.types.Panel):
-    bl_label = 'Piece shape'
+    bl_label = 'Piece Shape & Edges'
+    bl_order = 0
     bl_idname = "VIEW3D_PT_slicer_look"
     flag = "look"
 
@@ -1697,12 +1723,11 @@ class VIEW3D_PT_slicer_look(_Section, bpy.types.Panel):
         layout = self.layout
         s = context.scene.slicer
         p = PR.PRESETS[s.preset]
-        box = _card(layout, 'Pieces', icon_value=IC.id("piece"))
+        box = _group(layout, 'Piece variation', icon_value=IC.id("piece"))
         col = box.column(align=True)
-        col.prop(s, "pieces")
         _slider(col, s, "variation")
         _slider(col, s, "chaos")
-        box = _card(layout, 'Fracture', icon="MOD_DISPLACE")
+        box = _group(layout, 'Fracture', icon="MOD_DISPLACE")
         col = box.column(align=True)
         _slider(col, s, "roughness")
         _slider(col, s, "bump_size", enabled=s.roughness > 0.0)
@@ -1713,16 +1738,18 @@ class VIEW3D_PT_slicer_look(_Section, bpy.types.Panel):
         if s.preset == "METAL":
             _slider(col, s, "crumple", enabled=not s.seamless)
         if s.seamless:
-            _hint(box, 'Tight edges: intact model without visible cracks')
+            _hint(box, 'Tight edges hide cracks', 'when pieces are assembled.')
         if p["pattern"] == "GRAIN" or p["style"] == "FIBRE":
-            box = _card(layout, 'Grain direction', icon_value=IC.id("mat_wood"))
+            box = _group(layout, 'Grain direction', icon_value=IC.id("mat_wood"))
             col = box.column(align=True)
-            col.row(align=True).prop(s, "grain_axis", expand=True)
+            col.prop(s, "grain_axis", text="Direction")
             _slider(col, s, "grain_length")
 
 
 class VIEW3D_PT_slicer_detail(_Section, bpy.types.Panel):
-    bl_label = 'Detail'
+    bl_label = 'Mesh Detail & Budget'
+    bl_order = 1
+    bl_options = {"DEFAULT_CLOSED"}
     bl_idname = "VIEW3D_PT_slicer_detail"
     flag = "detail"
 
@@ -1730,7 +1757,7 @@ class VIEW3D_PT_slicer_detail(_Section, bpy.types.Panel):
         layout = self.layout
         s = context.scene.slicer
         obj = context.object
-        box = _card(layout, 'Fracture mesh', icon="MESH_GRID")
+        box = _group(layout, 'Fracture mesh', icon="MESH_GRID")
         col = box.column(align=True)
         col.row(align=True).prop(s, "detail", expand=True)
         row = col.row(align=True)
@@ -1740,12 +1767,12 @@ class VIEW3D_PT_slicer_detail(_Section, bpy.types.Panel):
             op = row.operator("object.slicer_recut", text="", icon_value=IC.id("reroll"))
             op.reroll = True
 
-        box = _card(layout, 'Vertex budget', icon="VERTEXSEL")
+        box = _group(layout, 'Vertex budget', icon="VERTEXSEL")
         col = box.column(align=True)
-        col.label(text='New vertex limit (0 = unlimited):')
+        col.label(text='0 = unlimited')
         col.prop(s, "cut_vertex_limit")
         col.prop(s, "line_vertex_limit")
-        _hint(box, 'Source mesh is excluded from the budget.', 'Cut adapts to the budget automatically.')
+        _hint(box, 'Source vertices are excluded.', 'Cut detail adapts automatically.')
         info = box.column()
         info.scale_y = 0.85
         if obj is not None and obj.type == "MESH":
@@ -1756,10 +1783,10 @@ class VIEW3D_PT_slicer_detail(_Section, bpy.types.Panel):
         if s.last_budget_note:
             note = box.column()
             note.scale_y = 0.85
-            for line in _wrap(s.last_budget_note, 44):
+            for line in _wrap(s.last_budget_note, 30):
                 note.label(text=line)
 
-        box = _card(layout, 'Simplify fracture faces', icon="MOD_DECIM")
+        box = _group(layout, 'Simplify fracture faces', icon="MOD_DECIM")
         pieces = _selected_pieces(context)
         act = obj if obj is not None and obj in pieces else (pieces[0] if pieces else None)
         col = box.column()
@@ -1769,7 +1796,7 @@ class VIEW3D_PT_slicer_detail(_Section, bpy.types.Panel):
             tris = sum(len(o.data.loops) - 2 * len(o.data.polygons) for o in pieces)
             col.label(text='Selected pieces: %d · %s tris' % (len(pieces), format(tris, ",").replace(",", " ")),
                       icon="MESH_DATA")
-            _hint(box, 'Exterior surface and UV islands remain unchanged.')
+            _hint(box, 'Preserves exterior and UV islands.')
         else:
             _hint(box, 'Select one or more pieces,', 'or all (A); slider affects selected pieces.', icon="INFO")
         waiting = sum(1 for o in pieces if o.get(LOD.DENSE) is not None)
@@ -1794,6 +1821,8 @@ class SLICER_UL_impacts(bpy.types.UIList):
 class VIEW3D_PT_slicer_impacts(_Section, bpy.types.Panel):
     bl_label = 'Impact markers - ordered'
     bl_idname = "VIEW3D_PT_slicer_impacts"
+    bl_order = 5
+    bl_options = {"DEFAULT_CLOSED"}
     flag = "impacts"
 
     def draw(self, context):
@@ -1877,14 +1906,16 @@ class VIEW3D_PT_slicer_impacts(_Section, bpy.types.Panel):
 
 class VIEW3D_PT_slicer_draw(_Section, bpy.types.Panel):
     """The two drawing tools, apart from the fracture so they read as their own thing."""
-    bl_label = 'Draw cut'
+    bl_label = 'Draw Cut'
+    bl_order = 3
+    bl_options = {"DEFAULT_CLOSED"}
     bl_idname = "VIEW3D_PT_slicer_draw"
     flag = "draw"
 
     def draw(self, context):
         layout = self.layout
         s = context.scene.slicer
-        box = _card(layout, 'Cutter', icon_value=IC.id("draw_line"))
+        box = _group(layout, 'Cutter', icon_value=IC.id("draw_line"))
         col = box.column(align=True)
         col.scale_y = 1.4
         op = col.operator("view3d.slicer_draw_cut", text='Straight cut',
@@ -1893,8 +1924,8 @@ class VIEW3D_PT_slicer_draw(_Section, bpy.types.Panel):
         op = col.operator("view3d.slicer_draw_cut", text='Jagged cut',
                           icon_value=IC.id("draw_ragged"))
         op.ragged = True
-        _hint(box, 'Cuts into the model as viewed from the camera.', icon="VIEW_CAMERA")
-        box = _card(layout, 'Jagged cut', icon_value=IC.id("draw_ragged"))
+        _hint(box, 'Cuts from the current view.', icon="VIEW_CAMERA")
+        box = _group(layout, 'Jagged cut settings', icon_value=IC.id("draw_ragged"))
         col = box.column(align=True)
         _slider(col, s, "jag")
         _slider(col, s, "chips")
@@ -1915,7 +1946,9 @@ def _is_closed(obj):
 
 class VIEW3D_PT_slicer_shape(_Section, bpy.types.Panel):
     """A hole - or a slice - the shape of the artist's own closed mesh."""
-    bl_label = 'Cut with shape'
+    bl_label = 'Shape Cut'
+    bl_order = 4
+    bl_options = {"DEFAULT_CLOSED"}
     bl_idname = "VIEW3D_PT_slicer_shape"
     flag = "shape"
 
@@ -1923,7 +1956,7 @@ class VIEW3D_PT_slicer_shape(_Section, bpy.types.Panel):
         layout = self.layout
         s = context.scene.slicer
         obj = context.object
-        box = _card(layout, 'Shape cutter', icon="MOD_BOOLEAN")
+        box = _group(layout, 'Shape cutter', icon="MOD_BOOLEAN")
         if obj is not None and obj.type == "MESH" and not _is_marker(obj):
             flagged = obj.slicer_shape_cutter
             box.prop(obj, "slicer_shape_cutter", toggle=True, icon="MOD_BOOLEAN",
@@ -1935,10 +1968,9 @@ class VIEW3D_PT_slicer_shape(_Section, bpy.types.Panel):
         n = len(_shape_cutters(context))
         _hint(box, 'Visible cutters: %d' % n if n else 'No cutters: mark a closed mesh.',
               'Cutters must be closed meshes.', icon="INFO")
-        box = _card(layout, 'Cut', icon="SELECT_SUBTRACT")
+        box = _group(layout, 'Cut', icon="SELECT_SUBTRACT")
         col = box.column(align=True)
         col.scale_y = 1.4
-        col.alert = n > 0
         col.operator("object.slicer_shape_cut", icon="SELECT_SUBTRACT",
                      text='Cut with shape (%d cutters)' % n if n else 'Cut with shape')
         col = box.column(align=True)
@@ -2231,7 +2263,8 @@ class OBJECT_OT_slicer_decimate_apply(bpy.types.Operator):
 
 
 class VIEW3D_PT_slicer_more(_Section, bpy.types.Panel):
-    bl_label = 'Advanced settings'
+    bl_label = 'Advanced Settings'
+    bl_order = 6
     bl_idname = "VIEW3D_PT_slicer_more"
     bl_options = {"DEFAULT_CLOSED"}
     flag = "more"
@@ -2239,19 +2272,20 @@ class VIEW3D_PT_slicer_more(_Section, bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         s = context.scene.slicer
-        box = _card(layout, 'Fracture UV unwrap', icon="UV")
+        box = _group(layout, 'Fracture UV unwrap', icon="UV")
         col = box.column(align=True)
         col.prop(s, "uv_tile", icon="UV")
         col.prop(s, "uv_method", icon="UV_DATA")
         col.prop(s, "uv_margin_px")
-        box = _card(layout, 'Material and shading', icon="MATERIAL")
+        box = _group(layout, 'Material and shading', icon="MATERIAL")
         col = box.column(align=True)
         col.prop(s, "inside_material", icon="MATERIAL")
         col.prop(s, "flat_shading", toggle=True, icon="SHADING_SOLID")
-        box = _card(layout, 'Geometry', icon="MESH_DATA")
+        box = _group(layout, 'Geometry', icon="MESH_DATA")
         col = box.column(align=True)
         col.prop(s, "shell_thickness")
         col.prop(s, "simplify_cuts", toggle=True, icon="MOD_DECIM")
+        layout.separator()
         layout.operator("object.slicer_reset", icon_value=IC.id("reset"))
 
 

@@ -13,3 +13,6 @@ Installed the exact public ZIP via Blender Preferences add-on installation in a 
 
 ## Documentation examples
 Actual Workbench frames rendered from the public 3.7.3 ZIP: Stone (8 pieces), Wood (7 pieces). Piece offsets for visual inspection only. No physics simulation is claimed.
+
+## Installation (3.7.4)
+Exact new preview ZIP installed, enabled and disabled in an isolated Blender 5.2.2 user scripts profile. Passed. See [QA matrix](QA_MATRIX.md) for additional scenario checks.

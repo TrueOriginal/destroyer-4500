@@ -715,7 +715,7 @@ def _seeds(pre, P, rng, log):
     want = int(min(20000, max(2500, (150 if P.pattern == "RADIAL" else 90) * n)))
     cands, frac = S.candidates(vol, lo, hi, want, rng)
     if len(cands) < n * 3:
-        raise SlicerError('The model has almost no internal volume; it is open or very thin. Enable Thickness in Advanced Settings.')
+        raise SlicerError('The model has almost no closed volume. For imported seam-split meshes, try Merge by Distance on a copy. For genuinely thin or open surfaces, use Thickness in Advanced Settings.')
     box_vol = max((hi.x - lo.x) * (hi.y - lo.y) * (hi.z - lo.z), 1e-12)
     volume = frac * box_vol
     spacing = (volume / n) ** (1.0 / 3.0)
@@ -2786,7 +2786,7 @@ def _measure(pre, P, rng):
         pre.vol_me.vertices.foreach_get("co", C)
         C = C.reshape(-1, 3).astype(np.float64)
     else:
-        raise SlicerError('The model has almost no internal volume; it is open or very thin. Enable Thickness in Advanced Settings.')
+        raise SlicerError('The model has almost no closed volume. For imported seam-split meshes, try Merge by Distance on a copy. For genuinely thin or open surfaces, use Thickness in Advanced Settings.')
     evals, evecs = np.linalg.eigh(np.cov((C - C.mean(axis=0)).T))
     pre.pca = (evals, evecs)
     pre.mid = Vector(C.mean(axis=0))

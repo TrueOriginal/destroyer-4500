@@ -5,9 +5,9 @@
 <h1 align="center">DESTROYER 4500</h1>
 <p align="center"><b>Shape the break, not just the pieces.</b><br>A free, artist-directed mesh fracture add-on for Blender.</p>
 <p align="center">
-  <a href="https://github.com/TrueOriginal/destroyer-4500/raw/refs/heads/main/release/destroyer-4500-3.7.3-preview.zip"><b>Download v3.7.3 ZIP</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/TrueOriginal/destroyer-4500/raw/refs/heads/main/release/destroyer-4500-3.7.4-preview.zip"><b>Download v3.7.4 ZIP</b></a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;·&nbsp;
-  <a href="SMOKE_TEST.md">Test results</a> &nbsp;·&nbsp;
+  <a href="QA_MATRIX.md">Test results</a> &nbsp;·&nbsp;
   <a href="https://github.com/TrueOriginal/destroyer-4500/issues">Report an issue</a>
 </p>
 <p align="center">Blender 5.2 &nbsp; | &nbsp; GPL-3.0-or-later &nbsp; | &nbsp; English UI &nbsp; | &nbsp; Local processing</p>
@@ -41,17 +41,23 @@ Results depend on mesh topology, scale and chosen settings. Save your scene and 
 
 ## Quick start
 
-1. Download the [installable ZIP](https://github.com/TrueOriginal/destroyer-4500/raw/refs/heads/main/release/destroyer-4500-3.7.3-preview.zip). Do not unzip it.
+1. Download the [installable ZIP](https://github.com/TrueOriginal/destroyer-4500/raw/refs/heads/main/release/destroyer-4500-3.7.4-preview.zip). Do not unzip it.
 2. In Blender, open **Edit → Preferences → Add-ons**, then use **Install from Disk** and choose the ZIP. Enable DESTROYER 4500.
 3. Select a closed mesh in Object Mode. Open the **N sidebar → DESTROYER 4500**.
 4. Choose a material preset, set the requested number of pieces and detail level, enable **Keep original**, and choose **Fracture**.
 5. Inspect and adjust the generated pieces. Use a copy when experimenting.
 
+### Multiple objects and imported meshes
+
+- If you select several separate meshes, the active object is processed first. Select each source in turn to fracture them independently.
+- Joined closed mesh islands can be processed together. A sample with two disconnected closed solids produced pieces from both islands. Joining is not the same as a Boolean union; validate intersecting or complex geometry separately.
+- Some imported GLB meshes have duplicated vertices along seams and may appear closed while Blender sees open edges. Work on a duplicate, enter Edit Mode, select all, use **Mesh > Clean Up > Merge by Distance** with an appropriate tolerance, then check topology, UVs and normals. In one synthetic cube test this reduced 24 vertices to 8, and the duplicate fractured successfully while the original stayed unchanged. Not all imported meshes should be welded.
+
 ## Compatibility and status
 
-- Current preview: **3.7.3**, English interface.
-- Tested: **Blender 5.2.2 LTS on Windows**, isolated ZIP installation, enable/disable, basic fracture generation and retained source.
-- Other platforms and complex mesh cases are not yet independently verified.
+- Current preview: **3.7.4**, English interface.
+- Tested: **Blender 5.2.2 LTS on Windows**, isolated ZIP installation, enable/disable, material/quality combinations, sequential selections, joined solids, imported OBJ, and source retention. See [QA matrix](QA_MATRIX.md) for limitations.
+- Other platforms and arbitrary production meshes are not yet independently verified.
 - No online service or paid dependency is needed. The add-on does not include its old local self-updater.
 
 Developed under the direction of a 3D artist using AI-assisted coding. See [the documented smoke tests](SMOKE_TEST.md) for what has actually been checked.
