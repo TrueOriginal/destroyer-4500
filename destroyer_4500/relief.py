@@ -331,7 +331,7 @@ def untangle(family, dense_key, crossings, log=None, rounds=5):
             me.update()
             lowered += len(hit)
     if lowered and log:
-        log("рельеф опущен там, где бугор проходил сквозь кусок: %d точек" % lowered)
+        log('Relief reduced where bumps crossed a fragment: %d points' % lowered)
     return lowered
 
 

@@ -38,17 +38,16 @@ def note(info):
         return None
     limit, total = info["limit"], info["new_vertices"]
     if info["over"]:
-        return ("Лимит %d: меньше не выходит - эта сетка даёт минимум %d новых вершин, "
-                "разрез сделан по минимуму" % (limit, total))
+        return ('Budget %d: cannot reduce further. This mesh requires at least %d new vertices, so the minimum cut was used.' % (limit, total))
     parts = []
     if info["pieces_target"] < info["pieces_requested"]:
-        parts.append("кусков меньше (%d вместо %d)" % (info["pieces_target"], info["pieces_requested"]))
+        parts.append('fewer pieces (%d instead of %d)' % (info["pieces_target"], info["pieces_requested"]))
     if info["chips"] < info["chips_requested"] or info.get("crumb_cap") is not None:
-        parts.append("без крошки" if info["chips"] <= 0.0 else "меньше крошки")
+        parts.append('no small debris' if info["chips"] <= 0.0 else 'less small debris')
     if info["flat"]:
-        parts.append("плоские сколы")
+        parts.append('flat fracture faces')
     elif info["coarsened"]:
-        parts.append("сколы упрощены")
+        parts.append('simplified fracture faces')
     if not parts:
         return None
-    return "Лимит %d: %d новых вершин - %s" % (limit, total, ", ".join(parts))
+    return 'Budget %d: %d new vertices - %s' % (limit, total, ", ".join(parts))

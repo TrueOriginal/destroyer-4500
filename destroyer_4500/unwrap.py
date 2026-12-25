@@ -94,7 +94,7 @@ def unwrap_faces(T, keys, method="ANGLE_BASED", log=None):
         attr = em.attributes.get(UV_ATTR)
         if attr is None or len(attr.data) != nf * 3:
             if log:
-                log("развёртка ножей не удалась - остаётся плоская проекция")
+                log('Cutter UV unwrap failed; using flat projection.')
             return 0
         uv = np.empty(nf * 3 * 2, dtype=np.float32)
         attr.data.foreach_get("vector", uv)

@@ -202,6 +202,6 @@ def pack(meshes, uv_names, margin, log=print, tile="LEFT"):
             data[loops] = xy
             layer.foreach_set("uv", data.ravel())
     if log:
-        log("UV: %d островов, одна плотность текселей на все куски, заполнено %.0f%% квадрата"
+        log('UV: %d islands, consistent texel density across pieces, %.0f%% of tile filled'
             % (len(items), covered * 100.0))
     return {"uv_islands": len(items), "uv_scale": scale, "uv_fill": round(covered, 3)}

@@ -111,7 +111,7 @@ def pieces(pre, P, rng, log, mark):
 
     hits = tuple(h for h in P.impacts if h.strength > 0.0)
     if not hits:
-        raise E.SlicerError("Нет включённых ударов с ненулевой силой")
+        raise E.SlicerError('No enabled impact effects with nonzero strength.')
     if len(hits) == 1:
         hit = hits[0]
         local = copy.copy(P)
@@ -130,8 +130,7 @@ def pieces(pre, P, rng, log, mark):
     for hit in hits:
         passes = passes_in(pre, pre.volume, hit, P.style)
         if not passes:
-            raise E.SlicerError("Удар «%s» не достаёт до объекта: удлините стрелку или "
-                                "направьте её в модель" % (hit.name or hit.uid))
+            raise E.SlicerError('Impact marker "%s" does not reach the object. Adjust the marker to intersect the model.' % (hit.name or hit.uid))
         traced.append((hit, passes))
     pre.hit_snapshot = [s for hit, passes in traced for s in snapshot(pre, hit, passes, P.style)]
     pre.passes = traced[0][1]
@@ -238,9 +237,9 @@ def pieces(pre, P, rng, log, mark):
                         bpy.data.meshes.remove(mesh)
         current = out
         carry = max(0, allowance - added)
-        log("удар %d: сила %.2f, глубина %.3f%s, новых частей %d, всего %d" % (
+        log('Impact %d: strength %.2f, depth %.3f%s, %d new parts, %d total' % (
             step + 1, hit.strength, sum(p.depth for p in passes) / pre.world_scale,
-            " насквозь" if passes[-1].through else "", added, len(current)))
+            ' through' if passes[-1].through else "", added, len(current)))
     if target > 0.0:
         pre.budget_est, pre.budget_est_full, pre.budget_floor = est_sum, est_full, floor
     mark("booleans")

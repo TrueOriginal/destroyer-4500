@@ -357,7 +357,7 @@ def _prepare(src, P, log):
     me = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=dg)
     if len(me.polygons) == 0:
         bpy.data.meshes.remove(me)
-        raise SlicerError("У объекта нет граней - резать нечего")
+        raise SlicerError('This object has no faces to cut.')
     me.name = "_slicer_work"
 
     # original face index on every face, for restoring shading later
@@ -395,7 +395,7 @@ def _prepare(src, P, log):
     # space transform can choose another diagonal for a non-planar polygon.
     frozen = _triangulate_nonplanar(me)
     if frozen:
-        log("неплоских граней исходника триангулировано: %d (поверхность сохранена)" % frozen)
+        log('Triangulated %d non-planar source faces (surface preserved)' % frozen)
 
     world = src.matrix_world.copy()
     M = np.array(world, dtype=np.float64)
@@ -410,7 +410,7 @@ def _prepare(src, P, log):
     diag = (hi - lo).length
     if diag < 1e-9:
         bpy.data.meshes.remove(me)
-        raise SlicerError("Объект нулевого размера")
+        raise SlicerError('Object has zero size.')
     s = WORK / diag
     center = (lo + hi) * 0.5
     norm = Matrix.Scale(s, 4) @ Matrix.Translation(-center)
@@ -449,7 +449,7 @@ def _split_parts(pre, P, log):
             bmesh.ops.solidify(b, geom=geom, thickness=P.shell_thickness * WORK)
             b.to_mesh(me)
             me.update()
-            log("толщина добавлена открытым частям")
+            log('thickness added to open parts')
         b.free()
     # loose parts, from the mesh arrays: a vectorised union-find over edges
     # (walking a 100k-face mesh through bmesh in Python took seconds)
@@ -491,7 +491,7 @@ def _split_parts(pre, P, log):
         crossed = _stroke_crosses(pre, clo[idx], chi[idx], rays, STROKE_MARGIN * WORK)
         if crossed.any():
             decal_c[idx[crossed]] = False
-            log("линия идёт через мелкие открытые части: %d, режутся вместе с моделью"
+            log('The line crosses %d small open parts; they are cut with the model.'
                 % int(crossed.sum()))
     vol_c = has_face & ~decal_c
 
@@ -533,15 +533,14 @@ def _split_parts(pre, P, log):
             if len(solid):
                 pre.sheet_keep = BVHTree.FromPolygons(co_list, solid.tolist(), all_triangles=True)
             pre.sheet_solids = [(clo[c], chi[c], tris_of(c)) for c in np.flatnonzero(solid_c)]
-            log("открытых листов без объёма: %d, режутся без граней скола" % int(sheets.sum()))
+            log('Open sheets without volume: %d (cut without fracture faces)' % int(sheets.sum()))
     vol_faces = np.nonzero(vol_c[comp_f])[0]
     decal_faces = np.nonzero(decal_c[comp_f])[0]
     n_decals = int(decal_c.sum())
     if len(vol_faces) == 0:
         if rays:
-            raise SlicerError("Линия не проходит через модель")
-        raise SlicerError("Модель состоит только из мелких открытых кусочков - "
-                          "нечему давать объём. Включите «Толщину» в тонкой настройке")
+            raise SlicerError('The line does not cross the model.')
+        raise SlicerError('The model consists only of small open parts with no volume. Enable Thickness in Advanced Settings.')
 
     # volume mesh and decal meshes as separate datablocks
     def extract(face_set, name):
@@ -571,7 +570,7 @@ def _split_parts(pre, P, log):
     pre.open_parts = open_parts
     pre.vol_open = open_big > 0
     pre.vol_multi = (len(closed_parts) + len(open_parts)) > 1
-    log("частей: %d замкнутых, %d открытых больших, %d мелких деталей"
+    log('Parts: %d closed, %d large open, %d small details'
         % (len(closed_parts), open_big, n_decals))
 
 
@@ -716,8 +715,7 @@ def _seeds(pre, P, rng, log):
     want = int(min(20000, max(2500, (150 if P.pattern == "RADIAL" else 90) * n)))
     cands, frac = S.candidates(vol, lo, hi, want, rng)
     if len(cands) < n * 3:
-        raise SlicerError("Внутри модели почти нет объёма - она открытая или "
-                          "очень тонкая. Включите «Толщину» в тонкой настройке")
+        raise SlicerError('The model has almost no internal volume; it is open or very thin. Enable Thickness in Advanced Settings.')
     box_vol = max((hi.x - lo.x) * (hi.y - lo.y) * (hi.z - lo.z), 1e-12)
     volume = frac * box_vol
     spacing = (volume / n) ** (1.0 / 3.0)
@@ -734,8 +732,7 @@ def _seeds(pre, P, rng, log):
     if shot is not None:
         passes = IP.passes_in(pre, vol, shot, P.style)
         if not passes:
-            raise SlicerError("Удар «%s» не достаёт до объекта: удлините стрелку или "
-                              "направьте её в модель" % (shot.name or shot.uid))
+            raise SlicerError('Impact marker "%s" does not reach the object. Adjust the marker to intersect the model.' % (shot.name or shot.uid))
         pre.passes = passes
         pre.shot_d = IP.calibre(pre, shot)
         impact_w = passes[0].entry
@@ -773,7 +770,7 @@ def _seeds(pre, P, rng, log):
             pre.vol_me.vertices.foreach_get("co", co)
             pre.glass_complex, pts = PA.glass(
                 co.reshape(-1, 3), center, axis, n, rng, P.variation, P.chaos, 0.06 * WORK)
-            log("паутина: связанные лучи и кольцевые перемычки")
+            log('Spiderweb: connected rays and ring bridges')
         else:
             pts = S.radial(C, n, center, axis, rng, P.variation)
             # only true near-duplicates go: the web is SUPPOSED to crowd the centre
@@ -795,10 +792,10 @@ def _seeds(pre, P, rng, log):
         pre.intact_rest = zone is not None or (not pre.passes[-1].through and not pre.passes[-1].scab)
         first, last = pre.passes[0], pre.passes[-1]
         tags = pre.seed_tags
-        log("удар: глубина %.3f из %.3f%s, у удара %d очагов, вдали %d" % (
+        log('Impact effect: depth %.3f of %.3f%s, %d seeds near the impact and %d away' % (
             sum(p.depth for p in pre.passes) / pre.world_scale,
             sum(p.thickness for p in pre.passes) / pre.world_scale,
-            " - насквозь" if last.through else (" - тыльный откол" if last.scab else ""),
+            ' - through' if last.through else (' - back-face chip' if last.scab else ""),
             sum(t != "far" for t in tags), sum(t == "far" for t in tags)))
     else:
         weight = None
@@ -813,9 +810,9 @@ def _seeds(pre, P, rng, log):
         pts = S.uniform(C, n, rng, sp, P.variation, metric=metric, weight=weight,
                         chaos=P.chaos)
     if len(pts) < 2:
-        raise SlicerError("Не удалось расставить куски внутри модели")
+        raise SlicerError('Could not place fragments inside the model.')
     pre.metric = Matrix(metric.tolist()) if metric is not None else None
-    log("очагов: %d (шаг %.3f)" % (len(pts), spacing))
+    log('Seeds: %d (step %.3f)' % (len(pts), spacing))
     return pts
 
 
@@ -955,7 +952,7 @@ def _cutters(pre, P, seed_pts, rng, log, spacing=None, keep_face=None):
         h *= 1.4
         if h_fine:
             h_fine *= 1.4
-        log("слишком много треугольников (%d), огрубляю" % ntri)
+        log('Too many triangles (%d); reducing detail.' % ntri)
 
     # Vertex limit: count what the booleans will leave BEFORE running them and
     # coarsen the cutters until the estimate fits - a limit is a target the cut
@@ -1018,7 +1015,7 @@ def _cutters(pre, P, seed_pts, rng, log, spacing=None, keep_face=None):
         pre.budget_est = est
         pre.budget_flat = h is None and warp.amplitude == 0.0
         if coarsened:
-            log("лимит вершин: ножи огрублены, оценка %d новых вершин (цель %d)" % (est, target))
+            log('Vertex budget: cutters simplified, estimated %d new vertices (target %d)' % (est, target))
     amp = warp.amplitude
     pre.h = h
     lifted = {}                     # vid -> (flat position, normal, height)
@@ -1089,9 +1086,9 @@ def _cutters(pre, P, seed_pts, rng, log, spacing=None, keep_face=None):
                 VO.finalize(T, cx.n_cells)
             else:
                 reduced = sum(len(t) for t in T.tris.values())
-                log("сколы упрощены: %d -> %d треугольников ножей (только топология)" % (ntri, reduced))
+                log('Fracture faces simplified: %d -> %d cutter triangles (topology only)' % (ntri, reduced))
                 ntri = reduced
-    log("ножи: %d граней Вороного, %d треугольников, рельеф %.4f (+%.4f мелкий), шаг %.4f, %.2f с"
+    log('Cutters: %d Voronoi faces, %d triangles, relief %.4f (+%.4f fine), step %.4f, %.2f s'
          % (len(cx.faces), ntri, amp, relief.amplitude, h or 0.0, time.time() - t0))
     T.fid_offset = getattr(pre, "fid_offset", 0)
     pre.fid_end = T.fid_offset + len(T.fid)
@@ -1276,7 +1273,7 @@ def _unfold_relief(T, n_cells, lifted, warp, log):
             T.P[vid] = (q.x, q.y, q.z)
         lowered |= hit
     if lowered:
-        log("рельеф опущен у острых рёбер: %d точек" % len(lowered))
+        log('Relief reduced at sharp edges: %d points' % len(lowered))
 
 
 def _offset_dirs(T, parts, F, nv):
@@ -1565,7 +1562,7 @@ def _booleans(pre, P, cx, T, log, groups=None):
                 mod.material_mode = "INDEX"
             jobs.append((i, ro, mod))
         if open_cells:
-            log("незамкнутых ножей: %d (режу точным решателем)" % open_cells)
+            log('open cutters: %d (using exact solver)' % open_cells)
 
         t0 = time.time()
         dg = bpy.context.evaluated_depsgraph_get()
@@ -1597,8 +1594,8 @@ def _booleans(pre, P, cx, T, log, groups=None):
             for i, ro, mod in retry:
                 m = bpy.data.meshes.new_from_object(ro.evaluated_get(dg), depsgraph=dg)
                 results.append((i, m))
-            log("повторно точным решателем: %d" % len(retry))
-        log("булевы: %d, %.2f с" % (len(jobs), time.time() - t0))
+            log('retried with exact solver: %d' % len(retry))
+        log('Boolean operations: %d, %.2f s' % (len(jobs), time.time() - t0))
     finally:
         for o in temps:
             data = o.data
@@ -1750,7 +1747,7 @@ def _attach_decals(pre, pieces, log):
     for dm in pre.decal_mes:
         bpy.data.meshes.remove(dm)
     pre.decal_mes = []
-    log("мелких деталей прикреплено целиком: %d" % attached)
+    log('small details attached intact: %d' % attached)
 
 
 def _shade(me, P):
@@ -1884,7 +1881,7 @@ def _merge_slivers(pieces, spacing, log, validate=False):
             bm.to_mesh(pieces[best])
             bm.free()
         bpy.data.meshes.remove(m)
-    log("тонких осколков присоединено к соседям: %d" % len(thin))
+    log('Thin fragments joined to neighbors: %d' % len(thin))
     return [pieces[i] for i in keep]
 
 
@@ -2175,7 +2172,7 @@ def _carve(pre, P, passes, log):
         for cutter in cutters:
             bpy.data.meshes.remove(cutter)
     if current is None:
-        log("канал не прорезался: удар без отверстия")
+        log('No channel created; impact effect without opening.')
     return current
 
 
@@ -2195,8 +2192,8 @@ def _pieces_once(pre, P, maker, log, mark, min_pieces, name, bend):
     if len(pieces) < max(1, min_pieces):
         for m in pieces:
             bpy.data.meshes.remove(m)
-        raise SlicerError("Разрез не дал ни одного куска" if min_pieces <= 1 else
-                          "Линия не разделяет «%s» на части" % name)
+        raise SlicerError('The cut did not produce any pieces.' if min_pieces <= 1 else
+                          'The line does not split "%s" into pieces.' % name)
 
     # crumbs far below a real piece are dropped only if truly degenerate
     vols = [_mesh_volume(m) for m in pieces]
@@ -2384,7 +2381,7 @@ def _fit_budget(pre, P, maker, kind, log, mark, min_pieces, name, bend):
             full = float(getattr(pre, "budget_est_full", 0.0) or 0.0)
             coarsened = (est < 0.97 * full or Pc.flat_cuts or Pc.pieces != P.pieces
                          or Pc.chips != P.chips or Pc.max_chips is not None)
-            log("лимит %d: попытка %d - %d новых вершин" % (limit, tries, total))
+            log('Budget %d: attempt %d - %d new vertices' % (limit, tries, total))
             if best is None:
                 better = True
             elif total <= limit:
@@ -2475,7 +2472,7 @@ def run(src, P, log=print, progress=None, make=None, repack=True, min_pieces=1):
     progress:   optional callable(fraction 0..1), called between stages."""
     t_start = time.time()
     if src is None or src.type != "MESH":
-        raise SlicerError("Выберите меш-объект")
+        raise SlicerError('Select a mesh object.')
     if getattr(P, "seamless", False) and (P.softness > 0.0 or P.crumple > 0.0):
         # flush pieces: a rounded edge is a groove, a bent sheet a gap
         P = copy.copy(P)
@@ -2584,7 +2581,7 @@ def run(src, P, log=print, progress=None, make=None, repack=True, min_pieces=1):
                 epsilon = 1e-8 * WORK * max(pre.W_inv.to_3x3().col[i].length for i in range(3))
                 repaired = PA.clean_collapsed_faces(m, epsilon)
                 if repaired:
-                    log("стекло: схлопнутых микрограней сшито %d" % repaired)
+                    log('Glass: stitched %d collapsed micro-faces' % repaired)
             # normals are looked up by position on the ORIGINAL surface, so
             # this has to happen before the piece is shifted to its own origin
             mark("objects")
@@ -2789,8 +2786,7 @@ def _measure(pre, P, rng):
         pre.vol_me.vertices.foreach_get("co", C)
         C = C.reshape(-1, 3).astype(np.float64)
     else:
-        raise SlicerError("Внутри модели почти нет объёма - она открытая или "
-                          "очень тонкая. Включите «Толщину» в тонкой настройке")
+        raise SlicerError('The model has almost no internal volume; it is open or very thin. Enable Thickness in Advanced Settings.')
     evals, evecs = np.linalg.eigh(np.cov((C - C.mean(axis=0)).T))
     pre.pca = (evals, evecs)
     pre.mid = Vector(C.mean(axis=0))
@@ -2911,7 +2907,7 @@ def _blade(pre, P, rays, need_bvh=False, h_max=None, log=None):
         spans = [_ray_box(o, d, blo, bhi) for o, d in zip(O, D)]
         hit = [k for k, sp in enumerate(spans) if sp is not None]
         if not hit:
-            raise SlicerError("Линия не проходит через модель")
+            raise SlicerError('The line does not cross the model.')
         k0, k1 = max(0, hit[0] - 1), min(len(O) - 1, hit[-1] + 1)
         Os, Ds, sps = O[k0:k1 + 1], D[k0:k1 + 1], spans[k0:k1 + 1]
         t0 = min(sp[0] for sp in sps if sp) - h
@@ -2925,7 +2921,7 @@ def _blade(pre, P, rays, need_bvh=False, h_max=None, log=None):
             seg.append(seg[-1] + (b - a).length)
         total = seg[-1]
         if total < 1e-9:
-            raise SlicerError("Линия слишком короткая")
+            raise SlicerError('The line is too short.')
         for _ in range(6):
             nu = max(2, int(math.ceil(total / h)) + 1)
             nt = max(2, int(math.ceil((t1 - t0) / h)) + 1)
@@ -2980,7 +2976,7 @@ def _blade(pre, P, rays, need_bvh=False, h_max=None, log=None):
                 w = 0.0
             warp.amplitude *= min(1.0, 0.8 * wavelength / h)
             if log is not None:
-                log("лимит вершин: нож огрублён, шаг %.3f, оценка %d новых вершин (цель %d)"
+                log('Vertex budget: cutter simplified, step %.3f, estimated %d new vertices (target %d)'
                     % (h, est, target))
     nu, nt = G.shape[:2]
 
@@ -3478,7 +3474,7 @@ def _ragged_maker(rays):
             pre.vol_me = whole
             bpy.data.meshes.remove(halves)
         mark("booleans")
-        log("крошка по линии: %d (размер %.3f)" % (len(out) - 1, scale))
+        log('Debris along line: %d (size %.3f)' % (len(out) - 1, scale))
         return out
 
     make.budget_kind = "ragged"
@@ -3622,7 +3618,7 @@ def _boolean_single(pre, cutter_me, op, log):
             if attempt == "EXACT" and pre.vol_open and _slit_along(m, pre.vol_me, cutter_me):
                 return m
             bpy.data.meshes.remove(m)
-        log("булева операция не дала граней скола")
+        log('Boolean operation produced no fracture faces.')
         return None
     finally:
         for o in temps:
@@ -3752,12 +3748,11 @@ def _line_budget_transaction(targets, rays, P, maker, log, progress):
         total = sum(result["new_vertices"] for _target, _fam, result, _objects in staged)
         budget_note = None
         if total > limit:
-            budget_note = ("Лимит %d: меньше не выходит - эта линия даёт минимум %d новых "
-                           "вершин, разрез сделан по минимуму" % (limit, total))
+            budget_note = ('Budget %d: cannot reduce further. This line requires at least %d new vertices; the minimum cut was used.' % (limit, total))
         elif len(staged) == 1:
             budget_note = staged[0][2].get("budget_note")
         elif any(result.get("budget", {}).get("coarsened") for _t, _f, result, _o in staged):
-            budget_note = "Лимит %d: %d новых вершин - разрез упрощён" % (limit, total)
+            budget_note = 'Budget %d: %d new vertices - cut simplified' % (limit, total)
         if budget_note:
             log(budget_note)
         replacing = set()
@@ -3901,17 +3896,16 @@ def _shape_surface(obj, pre):
         bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
         bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
         if not bm.faces:
-            raise SlicerError("У резака «%s» нет граней" % obj.name)
+            raise SlicerError('Cutter "%s" has no faces.' % obj.name)
         if any(not e.is_manifold for e in bm.edges):
-            raise SlicerError("Резак «%s» не закрыт: нужна закрытая геометрия - все стенки, "
-                              "без дыр (дайте форме толщину экструзией или Solidify)" % obj.name)
+            raise SlicerError('Cutter "%s" is open. Use a closed mesh with no holes; give the shape thickness using Extrude or Solidify.' % obj.name)
         M = pre.norm @ obj.matrix_world
         for v in bm.verts:
             v.co = M @ v.co
         bm.normal_update()
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
         if bm.calc_volume() < 1e-9 * WORK ** 3:
-            raise SlicerError("Резак «%s» плоский: у формы нет объёма" % obj.name)
+            raise SlicerError('Cutter "%s" is flat; the shape has no volume.' % obj.name)
     except Exception:
         bm.free()
         raise
@@ -4104,7 +4098,7 @@ def _shape_maker(names, keep_plug=False):
         except SlicerError:
             pre.measured = False
             pre.no_bend = True
-            log("форма: модель слишком тонкая для рельефа материала - вырез ровный")
+            log('Shape cut: model too thin for material relief; using a flat cut')
         look = _shape_look(pre, P)
         cutters = []
         current, plugs = None, []

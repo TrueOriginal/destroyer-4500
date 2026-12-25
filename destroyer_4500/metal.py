@@ -275,5 +275,5 @@ def bend(me, P, pre, index, log):
             flat[p.index] = False
     sharp.data.foreach_set("value", flat)
     me.update()
-    log("металл: %s, загиб %.0f%%, опорных граней %d, поправка %.3f" % (
-        "авто по толщине листа" if thin else "вмятины у разрыва", amount * 100, added, factor))
+    log('Metal: %s, bend %.0f%%, %d support faces, correction %.3f' % (
+        'automatic from sheet thickness' if thin else 'dents along the fracture', amount * 100, added, factor))

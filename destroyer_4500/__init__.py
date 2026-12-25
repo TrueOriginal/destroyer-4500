@@ -2,13 +2,10 @@
 bl_info = {
     "name": "DESTROYER 4500",
     "author": "DESTROYER 4500 contributors",
-    "version": (3, 7, 2),
+    "version": (3, 7, 3),
     "blender": (5, 2, 0),
     "location": "View3D > Sidebar (N) > DESTROYER 4500",
-    "description": "Раскол объекта на куски по материалу (снег, камень, стекло, "
-                   "металл, дерево, керамика), удары снарядом с глубиной проникновения, "
-                   "вырез своей формой, лимит новых вершин. Развёртка снаружи не меняется, "
-                   "новые грани - в квадрат слева от атласа",
+    "description": 'Material-based mesh fracture for Blender (snow, stone, glass, metal, wood, ceramic), impact effects, custom shape cuts and a new-vertex budget. Existing outer UVs are preserved; new faces use a separate UV tile.',
     "category": "Object",
 }
 
@@ -244,54 +241,37 @@ class SlicerImpact(bpy.types.PropertyGroup):
     uid: StringProperty(options={"HIDDEN"})
     auto: BoolProperty(options={"HIDDEN"})          # its arrow and zone were made by the addon
     object: PointerProperty(
-        name="Снаряд", type=bpy.types.Object, poll=_marker_poll,
-        description="Чем ударили. Стрелка (Empty) летит по своей оси Z, её кончик - "
-                    "где снаряд остановился. Любой другой объект - стержень вдоль "
-                    "своей длинной стороны: конец внутри модели - его остриё")
-    enabled: BoolProperty(name="Включён", default=True,
-                          description="Учитывать этот удар при разрезе")
-    strength: FloatProperty(name="Сила", description="Насколько сильный удар: шире воронка, дальше "
-                            "радиальные трещины, больше кусков общего бюджета. 0 выключает удар",
+        name='Impact object', type=bpy.types.Object, poll=_marker_poll,
+        description='The scene object used to position the visual impact effect. An arrow Empty or a separate mesh may serve as its marker.')
+    enabled: BoolProperty(name='Enabled', default=True,
+                          description='Include this impact effect in the fracture.')
+    strength: FloatProperty(name='Strength', description='Adjusts the strength of the visual fracture effect. A value of 0 disables it.',
                             default=1.0, min=0.0, soft_max=3.0, max=10.0)
-    caliber: FloatProperty(name="Калибр", description="Толщина снаряда. От неё зависят канал, "
-                           "воронка и трещины. 0 - стержень меряется сам, у стрелки берётся "
-                           "от размера модели",
+    caliber: FloatProperty(name='Diameter', description="Adjusts the visual impact effect's diameter; 0 uses automatic sizing.",
                            default=0.0, min=0.0, subtype="DISTANCE")
-    caliber_auto: BoolProperty(name="По объекту", default=True,
-                               description="Калибр по самому снаряду: толщина стержня "
-                                           "(у стрелки - от размера модели). Выключите, "
-                                           "чтобы задать калибр числом")
-    focus: FloatProperty(name="У удара", default=0.6, min=0.0, max=1.0, subtype="FACTOR",
-                         description="Этот удар: слева крупные куски, справа много "
-                                     "мелочи вокруг пробоины")
+    caliber_auto: BoolProperty(name='From object', default=True,
+                               description='Derive the effect size from its scene object. Disable to enter the size manually.')
+    focus: FloatProperty(name='Near impact', default=0.6, min=0.0, max=1.0, subtype="FACTOR",
+                         description='Controls fragment size near the impact effect: large pieces on the left, many small pieces on the right.')
     zone: PointerProperty(
-        name="Зона отвала", type=bpy.types.Object,
-        description="Сфера, внутри которой откалываются куски. Всё снаружи остаётся "
-                    "одним целым куском. Выделяется кнопкой-сферой рядом с радиусом (кликом во "
-                    "вьюпорте - нет, чтобы не мешать выбрать снаряд), дальше двигайте и тяните по "
-                    "осям (S X/Y/Z). Delete по выделенной сфере убирает её - тогда разносит по физике")
+        name='Fracture zone', type=bpy.types.Object,
+        description='Sphere defining the area where fragments are separated. The outside stays as one piece. Use the sphere button to select and transform it. Delete the selected sphere to remove the zone.')
     zone_radius: FloatProperty(
-        name="Радиус отвала", subtype="DISTANCE", get=_zone_radius_get, set=_zone_radius_set,
-        description="Радиус отвала кусков вокруг снаряда: сколько материала разносит. "
-                    "Снаружи сферы объект целый. Форму сферы меняйте во вьюпорте")
-    channel: BoolProperty(name="Пробить канал", default=True,
-                          description="Вырезать отверстие, которое оставил снаряд")
-    depth: FloatProperty(name="Глубина", subtype="DISTANCE", get=_get_depth, set=_set_depth,
-                         description="Как глубоко вошёл снаряд от точки входа. Длиннее толщины - "
-                                     "насквозь. Меняет длину стрелки (или двигает стержень)")
-    seed: IntProperty(name="Вариант удара", default=0, min=0, max=2 ** 31 - 1,
-                      description="Другое число - другой рисунок трещин этого удара при тех же настройках")
+        name='Zone radius', subtype="DISTANCE", get=_zone_radius_get, set=_zone_radius_set,
+        description='Radius of the visual fracture zone. Everything outside the sphere remains intact. Adjust the sphere shape in the viewport.')
+    channel: BoolProperty(name='Cut channel', default=True,
+                          description='Create an opening for the visual impact effect.')
+    depth: FloatProperty(name='Depth', subtype="DISTANCE", get=_get_depth, set=_set_depth,
+                         description='Adjust the depth of the visual impact effect.')
+    seed: IntProperty(name='Impact variant', default=0, min=0, max=2 ** 31 - 1,
+                      description='Choose a different crack pattern for this impact with the same settings.')
 
 
 class SlicerImpactRecipe(bpy.types.PropertyGroup):
-    enabled: BoolProperty(name="Удары", default=True,
-                          description="Применить удары по порядку. После изменений нажмите «Пересчитать "
-                                      "удары» - кнопка горит красным, пока изменения не применены")
-    eject: BoolProperty(name="Выбить осколки", default=True,
-                        description="Воронку на входе, выходную воронку и тыльный откол "
-                                    "выбивает, как при настоящем ударе: они вырезаются "
-                                    "открытыми, своего физического размера. Выключите, чтобы "
-                                    "их осколки остались кусками (например, для симуляции разлёта)")
+    enabled: BoolProperty(name='Impacts', default=True,
+                          description='Apply impact effects in order. Click Recalculate Impacts after making changes; the button remains red until changes are applied.')
+    eject: BoolProperty(name='Remove separated chips', default=True,
+                        description='Remove chipped material from the generated visual effect. Disable to retain the chips as separate pieces for animation.')
     hits: CollectionProperty(type=SlicerImpact)
     active_index: IntProperty(default=0, min=0)
 
@@ -330,257 +310,200 @@ class SlicerRelief(bpy.types.PropertyGroup):
     """The live relief of a family's break faces (see relief.py); every piece
     of the family carries the same values."""
     depth: FloatProperty(
-        name="Глубина", default=0.0, min=0.0, max=1.0, subtype="FACTOR", update=_on_relief,
-        description="Насколько глубокий рельеф на сколах готовых кусков. 0 - сколы как разрезаны. "
-                    "Соседние куски меняются вместе: стыки и контур трещин на коже остаются на месте")
+        name='Depth', default=0.0, min=0.0, max=1.0, subtype="FACTOR", update=_on_relief,
+        description='Depth of relief on finished fracture faces. 0 retains the original cut. Neighboring faces update together, preserving their fit and exterior crack outlines.')
     size: FloatProperty(
-        name="Размер", default=0.5, min=0.0, max=1.0, subtype="FACTOR", update=_on_relief,
-        description="Слева мелкие бугры, справа крупные волны во весь скол. Мельче шага сетки "
-                    "сколов не бывает - нужна сетка мельче: «Скол» или «Детализация» выше и перерезать")
+        name='Size', default=0.5, min=0.0, max=1.0, subtype="FACTOR", update=_on_relief,
+        description='Small bumps on the left, broad waves on the right. To add finer detail, increase Fracture or Detail and recut.')
     sharp: FloatProperty(
-        name="Острота", default=0.5, min=0.0, max=1.0, subtype="FACTOR", update=_on_relief,
-        description="Слева плавные бугры, справа острые гребни и грани, как у настоящего излома")
+        name='Sharpness', default=0.5, min=0.0, max=1.0, subtype="FACTOR", update=_on_relief,
+        description='Smooth bumps on the left, sharp ridges and facets on the right.')
     ripple: FloatProperty(
-        name="Рябь", default=1.0, min=0.0, max=2.0, update=_on_relief,
-        description="Мелкая рябь, с которой сколы разрезаны: 0 убирает её, 1 - как разрезано, "
-                    "2 - вдвое сильнее. У самой кожи не меняется - контур трещин на месте")
+        name='Fine relief', default=1.0, min=0.0, max=2.0, update=_on_relief,
+        description='Fine relief of the original cut: 0 removes it, 1 preserves it, and 2 doubles it. Exterior crack outlines stay in place.')
     seed: IntProperty(
-        name="Вариант рельефа", default=0, min=0, max=2 ** 31 - 1, update=_on_relief,
-        description="Другое число - другой рисунок рельефа, куски и их стыки те же")
+        name='Relief variant', default=0, min=0, max=2 ** 31 - 1, update=_on_relief,
+        description='Choose a different relief pattern while keeping the same pieces and shared boundaries.')
 
 
 class SlicerSettings(bpy.types.PropertyGroup):
     hit_target: PointerProperty(type=bpy.types.Object, options={"HIDDEN"})
     preset: EnumProperty(
-        name="Материал",
-        description="Из чего сделан объект. Выбор материала выставляет все "
-                    "ползунки ниже; дальше их можно двигать как угодно",
+        name='Material',
+        description='Choose the object material to set the sliders below; customize them afterward.',
         items=_preset_items, default=0, update=_on_preset)
 
     pieces: IntProperty(
-        name="Кусков",
-        description="Сколько кусков нужно. Их может выйти чуть больше: кусок, "
-                    "который прошёл через щель модели, делится на два",
+        name='Pieces',
+        description='Target number of pieces. The result may be slightly higher if a piece spans a gap and splits in two.',
         default=20, min=2, soft_max=150, max=500)
 
     variation: FloatProperty(
-        name="Размер кусков",
-        description="Слева - все куски примерно одного размера. Справа - "
-                    "крупные глыбы вперемешку с мелкими",
+        name='Piece size variation',
+        description='Similar fragment sizes on the left, a mix of large blocks and small pieces on the right.',
         default=0.45, min=0.0, max=1.0, subtype="FACTOR")
 
     chaos: FloatProperty(
-        name="Форма",
-        description="Слева - ровные похожие комья с тупыми углами. Справа - "
-                    "длинные и короткие осколки с острыми углами, как у "
-                    "настоящего излома",
+        name='Shape',
+        description='Even clumps with blunt corners on the left, irregular sharp shards on the right.',
         default=0.25, min=0.0, max=1.0, subtype="FACTOR")
 
     roughness: FloatProperty(
-        name="Скол",
-        description="Насколько неровная поверхность излома. Слева - ровный "
-                    "плоский срез, справа - рваный. Рельеф всегда безопасен: "
-                    "куски не проходят друг сквозь друга при любом значении",
+        name='Fracture',
+        description='Roughness of the fracture surface: flat on the left, jagged on the right. The generated pieces are designed not to intersect.',
         default=0.75, min=0.0, max=1.0, subtype="FACTOR")
 
     bump_size: FloatProperty(
-        name="Бугры",
-        description="Размер неровностей на изломе: слева мелкая рябь, справа "
-                    "крупные волны. Считается от размера куска, а не в метрах",
+        name='Bump size',
+        description='Size of irregularities on fracture surfaces: fine ripple on the left, broad waves on the right. Relative to piece size.',
         default=0.65, min=0.0, max=1.0, subtype="FACTOR")
 
     softness: FloatProperty(
-        name="Края",
-        description="Острые края, как у колотого камня, или мягкие, как у "
-                    "снежного кома. Мягкие края видны и на целой модели - "
-                    "как бороздки вдоль трещин. Со «Слитной геометрией» не действует",
+        name='Edges',
+        description='Sharp stone-like fracture edges or rounded snow-like edges. Rounded edges produce grooves along cracks when assembled. Not used with Seamless Geometry.',
         default=0.45, min=0.0, max=1.0, subtype="FACTOR")
 
     seamless: BoolProperty(
-        name="Слитная геометрия",
-        description="Собранные куски выглядят как целая модель: трещин не видно совсем. "
-                    "Края встык (ползунок «Края» не действует), металл не гнётся, кожа "
-                    "затеняется нормалями оригинала, половинки рисованного разреза сходятся "
-                    "без зазора. Стоит разнести куски - сколы видны как обычно",
+        name='Seamless geometry',
+        description='Assembled pieces resemble the intact source with invisible cracks. Edges meet tightly, metal bending is disabled, source normals shade the exterior, and drawn cuts meet without gaps. Separate pieces to reveal the fracture faces.',
         default=False)
 
     use_impact: BoolProperty(
-        name="Удар в 3D-курсор",
-        description="Удар пришёлся туда, где стоит 3D-курсор (поставить: "
-                    "Shift+ПКМ по модели). Там куски мельче, у стекла там "
-                    "центр паутины трещин. Курсор вне модели притягивается "
-                    "к ближайшей точке её поверхности",
+        name='Impact at 3D Cursor',
+        description='Place the visual impact at the 3D Cursor (Shift+RMB on the model). Fragments are smaller near the effect; glass cracks center there. A cursor outside the model snaps to its nearest surface.',
         default=False)
 
     focus: FloatProperty(
-        name="У места удара",
-        description="Насколько мельче куски у места удара",
+        name='Near impact',
+        description='Controls how much smaller fragments are near the visual impact.',
         default=0.6, min=0.0, max=1.0, subtype="FACTOR")
 
     grain_axis: EnumProperty(
-        name="Волокна",
-        description="Вдоль какой стороны объекта идут волокна дерева",
-        items=[("AUTO", "Вдоль длинной", "Вдоль самой длинной стороны объекта"),
-               ("X", "X", "Вдоль локальной оси X объекта"),
-               ("Y", "Y", "Вдоль локальной оси Y объекта"),
-               ("Z", "Z", "Вдоль локальной оси Z объекта")],
+        name='Grain direction',
+        description='Direction of the wood grain on the object.',
+        items=[("AUTO", 'Along longest side', "Along the object's longest dimension"),
+               ("X", "X", "Along the object's local X axis"),
+               ("Y", "Y", "Along the object's local Y axis"),
+               ("Z", "Z", "Along the object's local Z axis")],
         default="AUTO")
 
     grain_length: FloatProperty(
-        name="Щепки",
-        description="Насколько куски вытянуты вдоль волокон",
+        name='Splinters',
+        description='How far pieces stretch along the grain.',
         default=0.6, min=0.0, max=1.0, subtype="FACTOR")
 
     crumple: FloatProperty(
-        name="Погнутость",
-        description="Автоматически загнуть края разрыва и помять металл. "
-                    "Направление загиба определяется по толщине листа; "
-                    "UV остаются на месте. 0 - без деформации",
+        name='Bending',
+        description='Bend and dent torn metal edges for a visual effect while preserving UVs. 0 disables deformation.',
         default=0.0, min=0.0, max=1.0, subtype="FACTOR")
 
     boom: FloatProperty(
-        name="Boom / разлёт",
-        description="Раздвинуть куски от места удара, чтобы рассмотреть сколы. "
-                    "Без удара - от центра объекта. Кусок больше половины объёма (тело модели) "
-                    "стоит на месте, одиночный кусок не двигается. Ноль собирает их обратно; "
-                    "геометрия и UV не меняются, повторный разрез не накапливает разлёт",
+        name='Explode view',
+        description='Separate pieces to inspect fracture faces, from the impact location or object center. A piece larger than half the volume stays in place. Zero reassembles them; geometry and UVs are unchanged.',
         default=0.0, min=0.0, max=1.0, subtype="FACTOR", update=DP.update)
 
     detail: EnumProperty(
-        name="Детализация",
-        description="Сколько треугольников тратить на рельеф излома - и на стенки выреза формой",
-        items=[("LOW", "Низкая", "Меньше треугольников: для игры и фоновых объектов"),
-               ("MEDIUM", "Средняя", "Обычный вариант"),
-               ("HIGH", "Высокая", "Для крупных планов: рельеф подробнее, "
-                                   "треугольников в 2-3 раза больше")],
+        name='Detail',
+        description='Triangle density of fracture surface relief and custom shape-cut walls.',
+        items=[("LOW", 'Low', 'Fewer triangles for games and background assets'),
+               ("MEDIUM", 'Medium', 'Standard detail'),
+               ("HIGH", 'High', 'Detailed fracture surfaces for close-ups; about 2-3 times more triangles.')],
         default="MEDIUM")
 
     seed: IntProperty(
-        name="Вариант",
-        description="Другое число - другой раскол при тех же настройках. Одно "
-                    "и то же число всегда даёт один и тот же результат",
+        name='Variant',
+        description='Choose a different fracture with the same settings. The same seed gives the same result.',
         default=1, min=0, max=2 ** 31 - 1)
 
     keep_original: BoolProperty(
-        name="Оставить оригинал",
-        description="Оригинал прячется, а не удаляется (вернуть: кнопка "
-                    "«Убрать куски» или Alt+H)",
+        name='Keep original',
+        description='Hide rather than delete the source object. Restore it using Remove Pieces or Alt+H.',
         default=True)
 
     # -------------------------------------------------------------- advanced
     uv_tile: EnumProperty(
-        name="Квадрат сколов",
-        description="Куда в UV складываются новые грани сколов. Основная "
-                    "развёртка объекта при этом не меняется ни на пиксель",
-        items=[("LEFT", "Слева от атласа", "U от -1 до 0 (как раньше)"),
-               ("RIGHT", "Справа (UDIM 1002)", "U от 1 до 2 - следующий UDIM-тайл"),
-               ("UP", "Сверху (UDIM 1011)", "V от 1 до 2 - тайл над атласом")],
+        name='Fracture UV tile',
+        description="UV tile for new fracture faces. The object's existing UV layout remains unchanged.",
+        items=[("LEFT", 'Left of atlas', 'U from -1 to 0 (legacy layout)'),
+               ("RIGHT", 'Right (UDIM 1002)', 'U from 1 to 2, the next UDIM tile'),
+               ("UP", 'Above (UDIM 1011)', 'V from 1 to 2, above the atlas')],
         default="LEFT")
 
     uv_method: EnumProperty(
-        name="Развёртка сколов",
-        description="Как разворачиваются поверхности, которыми режется модель. "
-                    "Развёртка делается ДО разреза, на самих ножах, и приезжает "
-                    "на куски вместе с новыми гранями",
-        items=[("ANGLE_BASED", "По углам", "Angle Based - как U > Unwrap: углы "
-                                          "текстуры не искажаются. Обычный выбор"),
-               ("MINIMUM_STRETCH", "Без растяжения", "Minimum Stretch - площадь "
-                                                     "текстуры ровнее, считается дольше"),
-               ("CONFORMAL", "Конформная", "Conformal - быстрее, чуть больше искажений"),
-               ("PLANAR", "Плоская проекция", "Проекция без развёртки: самая быстрая, "
-                                              "на рваных сколах тянет текстуру")],
+        name='Fracture UV unwrap',
+        description='Unwrap the cutter surfaces before cutting; their UVs transfer to the new fracture faces.',
+        items=[("ANGLE_BASED", 'Angle Based', 'Angle Based (like U > Unwrap); the standard choice preserves texture angles.'),
+               ("MINIMUM_STRETCH", 'Minimum Stretch', 'Minimum Stretch: more even texture area, slower to calculate.'),
+               ("CONFORMAL", 'Conformal', 'Conformal: faster, with slightly more distortion.'),
+               ("PLANAR", 'Flat Projection', 'Projection without unwrapping: fastest, but may stretch textures on jagged surfaces.')],
         default="ANGLE_BASED")
 
     uv_margin_px: IntProperty(
-        name="Отступ UV, пикс.",
-        description="Промежуток между островами сколов в пикселях текстуры "
-                    "2048. Все острова в квадрате сколов имеют одинаковую "
-                    "плотность текселей",
+        name='UV margin (px)',
+        description='Gap between fracture islands in pixels on a 2048 texture. All islands in the fracture tile share consistent texel density.',
         default=8, min=0, max=64)
 
     inside_material: EnumProperty(
-        name="Материал сколов",
-        description="Какой материал получают новые грани сколов",
-        items=[("SAME", "Как у объекта", "Сколы получают основной материал объекта"),
-               ("NEW", "Отдельный слот", "Сколам назначается копия материала с "
-                                         "суффиксом _inside - её можно сразу "
-                                         "перекрасить")],
+        name='Fracture material',
+        description='Material assigned to the new fracture faces.',
+        items=[("SAME", 'Same as object', "Use the object's primary material on fracture faces."),
+               ("NEW", 'Separate slot', 'Assign a material copy with the _inside suffix to fracture faces, ready for recoloring.')],
         default="SAME")
 
     flat_shading: BoolProperty(
-        name="Плоские сколы",
-        description="Сколы без сглаживания - как у стекла",
+        name='Flat fracture faces',
+        description='Disable smoothing on fracture faces, like glass.',
         default=False)
 
     shell_thickness: FloatProperty(
-        name="Толщина оболочки",
-        description="Для моделей без объёма (плоскость, лист, открытая "
-                    "оболочка): перед разрезом добавить стенку такой толщины, "
-                    "в процентах от размера модели. 0 - не добавлять",
+        name='Shell thickness',
+        description='For meshes without volume (planes, sheets, or open shells), add thickness before cutting as a percentage of model size. 0 disables it.',
         default=0.0, min=0.0, max=10.0, subtype="PERCENTAGE", precision=1)
 
     simplify_cuts: BoolProperty(
-        name="Автоупрощение сколов",
-        description="Удалить лишнюю сетку только у новых сколов. "
-                    "Общие границы кусков упрощаются согласованно; "
-                    "внешняя поверхность и её UV сохраняются. "
-                    "Зубцы, силуэт и положения вершин не сглаживаются",
+        name='Auto-simplify fracture faces',
+        description='Remove unnecessary geometry only from the new fracture faces. Shared fragment boundaries are simplified consistently, preserving exterior surfaces, UVs, silhouette and vertex positions.',
         default=True)
 
     cut_vertex_limit: IntProperty(
-        name="Авторазрез",
-        description="Сколько новых вершин может добавить разрез кнопкой: на выбранный "
-                    "объект и все его куски вместе. Исходная сетка не считается. "
-                    "0 — без лимита. Разрез сам упрощается, чтобы уложиться: сначала "
-                    "крупнее сетка сколов, потом плоские сколы, в крайнем случае "
-                    "меньше кусков. Он никогда не отменяется из-за лимита. Вырез формой "
-                    "лимит не трогает - его плотность задаёт «Детализация»",
+        name='Automatic cut',
+        description='Budget for new vertices from the automatic cut across the selected object and its pieces. Source vertices are excluded. 0 means unlimited. Cut detail is adjusted to fit, with fewer pieces as a last resort. Custom shape cuts are governed by Detail instead.',
         default=0, min=0, soft_max=100000, max=100000000)
     line_vertex_limit: IntProperty(
-        name="Ручной разрез",
-        description="Сколько новых вершин может добавить линия, которую рисуете: "
-                    "только этот разрез, во всех кусках, через которые она прошла. "
-                    "0 — без лимита. Линия сама упрощается, чтобы уложиться: крупнее "
-                    "сетка ножа, меньше крошки, в крайнем случае ровный срез "
-                    "по нарисованной линии",
+        name='Drawn cut',
+        description='Budget for new vertices created by the drawn line, across all affected pieces. 0 means unlimited. The cutter is simplified to fit the budget, with a straight cut as a last resort.',
         default=0, min=0, soft_max=5000, max=100000000)
     last_cut_vertices: IntProperty(default=0, options={"HIDDEN"})
     decimate: FloatProperty(        # 3.2-3.5: one slider for the whole family; read once by the migration
-        name="Сколы: полигонов", default=1.0, min=0.02, max=1.0, subtype="FACTOR",
+        name='Fracture polygon ratio', default=1.0, min=0.02, max=1.0, subtype="FACTOR",
         options={"HIDDEN"})
     decimate_info: StringProperty(default="", options={"HIDDEN"})
     last_budget_note: StringProperty(default="", options={"HIDDEN"})
 
     # ------------------------------------------------------- ragged line
     jag: FloatProperty(
-        name="Трещина",
-        description="Насколько рваная трещина виляет вокруг нарисованной линии: "
-                    "слева идёт ровно по ней, справа - зигзагом",
+        name='Crack',
+        description='How irregular the crack is around the drawn line: straight on the left, zigzag on the right.',
         default=0.45, min=0.0, max=1.0, subtype="FACTOR")
 
     chips: FloatProperty(
-        name="Крошка",
-        description="Сколько кусочков откалывается вдоль рваной трещины: от "
-                    "края отлетают сколы и клинья. 0 - только сама трещина",
+        name='Debris',
+        description='How many chips break off along the jagged crack. 0 leaves only the crack itself.',
         default=0.55, min=0.0, max=1.0, subtype="FACTOR")
 
     chip_size: FloatProperty(
-        name="Осколки",
-        description="Размер крошки вдоль трещины, от размера объекта. На тонком "
-                    "(стекло, доска) она не толще самого объекта",
+        name='Chip size',
+        description='Size of debris along the crack, relative to the object. On thin objects such as glass or boards, chips are no thicker than the object.',
         default=0.45, min=0.0, max=1.0, subtype="FACTOR")
 
     # ------------------------------------------------------- shape cutters
     shape_keep_plug: BoolProperty(
-        name="Слайс — внутреннее остаётся куском",
-        description="Включено - слайс: то, что внутри резака, остаётся отдельным куском, "
-                    "его стенки тоже по свойствам материала, Boom выталкивает его наружу. "
-                    "Выключено - внутреннее удаляется, на месте формы дыра",
+        name='Slice - keep the interior piece',
+        description='When enabled, the volume inside the cutter remains as a separate piece with material-style walls, and Explode View separates it. When disabled, the interior is removed, leaving an opening.',
         default=False)
     shape_hide_cutter: BoolProperty(
-        name="Спрятать резак",
-        description="После выреза спрятать формы-резаки, чтобы дыру было видно. "
-                    "Спрятанный резак больше ничего не режет, пока его не покажете (Alt+H)",
+        name='Hide cutter',
+        description='Hide the cutter shapes after cutting so the opening is visible. Hidden cutters no longer cut until shown again (Alt+H).',
         default=True)
 
     last_result: StringProperty(default="")
@@ -641,16 +564,16 @@ def _snapshot_hits(owner):
         if not _in_scene(hit.object):
             if hit.auto:
                 continue            # its arrow was deleted: the row is on its way out
-            raise engine.SlicerError("У включённого удара не указан объект-точка")
+            raise engine.SlicerError('An enabled impact has no marker object.')
         if hit.object is owner or engine.is_piece(hit.object):
-            raise engine.SlicerError("Точка удара должна быть отдельным объектом, а не разрезаемым куском")
+            raise engine.SlicerError('The impact marker must be a separate object, not the fragment being cut.')
         if not hit.uid:
             hit.uid = uuid.uuid4().hex[:12]
         snapshots.append(PN.hit_from_object(hit.object, hit.uid, hit.strength, _calibre_of(hit),
                                             hit.seed, hit.channel, focus=hit.focus,
                                             zone=_zone_matrix(hit)))
     if not snapshots:
-        raise engine.SlicerError("Включите хотя бы одну точку удара с ненулевой силой")
+        raise engine.SlicerError('Enable at least one impact marker with nonzero strength.')
     return tuple(snapshots)
 
 
@@ -730,11 +653,11 @@ def _run(op, context, src):
         if o is not None:
             o[RECIPE_SIG] = sig
     s.hit_target = owner if engine._alive(owner) else context.object
-    s.last_result = "%d кусков · %s треуг. · %.1f с" % (
+    s.last_result = '%d pieces · %s tris · %.1f s' % (
         res["pieces"], format(res["tris"], ",").replace(",", " "), res["time"])
     s.last_cut_vertices = res["new_vertices"]
     s.last_budget_note = res.get("budget_note") or ""
-    notes = [l for l in _LOG if l.startswith(("мелких", "незамкнутых", "повторно", "толщина"))]
+    notes = [l for l in _LOG if l.startswith(('small details', 'open cutters', 'retried', 'thickness'))]
     s.last_note = s.last_budget_note or (notes[0] if notes else "")
     op.report({"INFO"}, "DESTROYER 4500: " + s.last_result)
     if s.last_budget_note:
@@ -748,10 +671,8 @@ def _run(op, context, src):
 
 class OBJECT_OT_slicer_fracture(bpy.types.Operator):
     bl_idname = "object.slicer_fracture"
-    bl_label = "Разрезать"
-    bl_description = ("Расколоть активный объект по выбранному материалу. "
-                      "Прошлые куски этого же объекта заменяются новыми. "
-                      "Если активен кусок - режется только он")
+    bl_label = 'Fracture'
+    bl_description = ('Fracture the active object using the selected material. Existing fragments of that object are replaced. If a fragment is active, only that fragment is cut.')
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -765,19 +686,18 @@ class OBJECT_OT_slicer_fracture(bpy.types.Operator):
 
 class OBJECT_OT_slicer_recut(bpy.types.Operator):
     bl_idname = "object.slicer_recut"
-    bl_label = "Перерезать весь объект"
-    bl_description = ("Разрезать исходный объект заново с текущими настройками: "
-                      "все его куски заменятся новыми")
+    bl_label = 'Recut entire object'
+    bl_description = ('Fracture the source again using the current settings, replacing all existing pieces.')
     bl_options = {"REGISTER", "UNDO"}
 
     reroll: BoolProperty(
-        name="Другой вариант", default=False, options={"HIDDEN", "SKIP_SAVE"},
-        description="Взять новое случайное число варианта")
+        name='New variant', default=False, options={"HIDDEN", "SKIP_SAVE"},
+        description='Choose a new random seed.')
 
     @classmethod
     def description(cls, context, properties):
         if properties.reroll:
-            return "Другой вариант раскола: новое случайное число, те же настройки"
+            return 'New fracture pattern with the same settings and a new random seed.'
         return cls.bl_description
 
     @classmethod
@@ -822,7 +742,7 @@ def _place_arrow(context, owner, entry, direction, depth=0.0):
     if depth <= 0.0:
         depth = 0.4 * _thickness_along(owner, Vector(entry), d)
     lead = 0.25 * max(depth, 1e-6)
-    marker = bpy.data.objects.new("Удар_%02d" % len(recipe.hits), None)
+    marker = bpy.data.objects.new('Impact_%02d' % len(recipe.hits), None)
     (owner.users_collection[0] if owner.users_collection else context.scene.collection).objects.link(marker)
     marker.empty_display_type = "SINGLE_ARROW"
     marker.empty_display_size = lead + depth
@@ -834,7 +754,7 @@ def _place_arrow(context, owner, entry, direction, depth=0.0):
     # the sphere of breaking off, centred where it went in, riding with the arrow
     hit.zone = _new_zone(owner, marker, Matrix.Translation(Vector(entry)) @
                          Matrix.Scale(max(1e-6, 0.2 * _object_size(owner)), 4),
-                         "Зона_%02d" % len(recipe.hits))
+                         'Zone_%02d' % len(recipe.hits))
     recipe.active_index = len(recipe.hits) - 1
     recipe.enabled = True
     context.scene.slicer.hit_target = owner
@@ -843,10 +763,8 @@ def _place_arrow(context, owner, entry, direction, depth=0.0):
 
 class OBJECT_OT_slicer_hit_add(bpy.types.Operator):
     bl_idname = "object.slicer_hit_add"
-    bl_label = "Добавить удар"
-    bl_description = ("Кликните по модели: там снаряд вошёл, летел он от камеры. Появится "
-                      "стрелка - её кончик там, где снаряд остановился: тяните или "
-                      "масштабируйте её, чтобы задать глубину, или впишите глубину в панели")
+    bl_label = 'Add impact'
+    bl_description = ('Click the model to place the visual impact marker. Its position and size can be adjusted in the viewport or the panel.')
     bl_options = {"REGISTER", "UNDO"}
     create_marker: BoolProperty(default=True, options={"HIDDEN", "SKIP_SAVE"})
     entry: bpy.props.FloatVectorProperty(size=3, subtype="XYZ", options={"HIDDEN", "SKIP_SAVE"})
@@ -856,8 +774,7 @@ class OBJECT_OT_slicer_hit_add(bpy.types.Operator):
     @classmethod
     def description(cls, context, properties):
         if not properties.create_marker:
-            return ("Пипетка: кликните по объекту в сцене - он станет снарядом нового удара. "
-                    "Стержень летит вдоль своей длинной стороны, его конец внутри модели - остриё")
+            return ('Pick a separate object in the scene to use as an impact marker.')
         return cls.bl_description
 
     @classmethod
@@ -873,12 +790,10 @@ class OBJECT_OT_slicer_hit_add(bpy.types.Operator):
         self.area, self.region, self.rv3d = v
         self.owner_name = _recipe_owner(context).name
         if self.create_marker:
-            self.area.header_text_set("Удар: кликните по модели - точка входа, снаряд летит от "
-                                      "камеры  ·  ПКМ или Esc - отмена  ·  колесо/СКМ - вращать вид")
+            self.area.header_text_set('Impact: click the model to place the marker · RMB or Esc to cancel · wheel/MMB to orbit')
             context.window.cursor_modal_set("CROSSHAIR")
         else:
-            self.area.header_text_set("Снаряд: кликните по объекту в сцене  ·  ПКМ или Esc - "
-                                      "отмена  ·  колесо/СКМ - вращать вид")
+            self.area.header_text_set('Impact object: click an object in the scene · RMB or Esc to cancel · wheel/MMB to orbit')
             context.window.cursor_modal_set("EYEDROPPER")
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
@@ -909,10 +824,10 @@ class OBJECT_OT_slicer_hit_add(bpy.types.Operator):
         if not self.create_marker:
             # the eyedropper: any other object becomes the projectile
             if not ok or obj is None:
-                self.report({"WARNING"}, "Кликните по объекту-снаряду")
+                self.report({"WARNING"}, 'Click the impact object.')
                 return {"RUNNING_MODAL"}
             if obj.name in allowed or engine.is_piece(obj) or obj.get(ZONE_TAG):
-                self.report({"WARNING"}, "Это сама модель: выберите отдельный объект")
+                self.report({"WARNING"}, 'This is the model itself; choose a separate object.')
                 return {"RUNNING_MODAL"}
             self._end(context)
             recipe = owner.slicer_impacts
@@ -922,10 +837,10 @@ class OBJECT_OT_slicer_hit_add(bpy.types.Operator):
             recipe.active_index = len(recipe.hits) - 1
             recipe.enabled = True
             context.scene.slicer.hit_target = owner
-            self.report({"INFO"}, "Снаряд: %s" % obj.name)
+            self.report({"INFO"}, 'Impact object: %s' % obj.name)
             return {"FINISHED"}
         if not ok or obj is None or obj.name not in allowed:
-            self.report({"WARNING"}, "Кликните по самой модели")
+            self.report({"WARNING"}, 'Click the model itself.')
             return {"RUNNING_MODAL"}
         self._end(context)
         _place_arrow(context, owner, loc, direction)
@@ -963,10 +878,8 @@ class OBJECT_OT_slicer_hit_add(bpy.types.Operator):
 
 class OBJECT_OT_slicer_zone(bpy.types.Operator):
     bl_idname = "object.slicer_zone"
-    bl_label = "Сфера отвала"
-    bl_description = ("Выделить сферу отвала удара, чтобы двигать и тянуть её по осям "
-                      "(S X/Y/Z). Кликом во вьюпорте сфера не выделяется - чтобы не мешать "
-                      "выбрать снаряд. Если сферы нет - создать её у точки входа")
+    bl_label = 'Fracture zone sphere'
+    bl_description = ('Select the fracture zone sphere to move and scale it along axes. The sphere cannot be selected by viewport clicks, so it does not obstruct impact markers. If absent, create one at the visual impact location.')
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -981,11 +894,11 @@ class OBJECT_OT_slicer_zone(bpy.types.Operator):
         if not _in_scene(hit.zone):
             passes, shot = _trace_hit(owner, hit) if _in_scene(hit.object) else (None, None)
             if not passes:
-                self.report({"WARNING"}, "Снаряд не достаёт до модели: сферу негде поставить")
+                self.report({"WARNING"}, 'Impact marker does not intersect the model; cannot place the zone.')
                 return {"CANCELLED"}
             hit.zone = _new_zone(owner, hit.object, Matrix.Translation(passes[0].entry) @
                                  Matrix.Scale(max(1e-6, 0.2 * _object_size(owner)), 4),
-                                 "Зона_%02d" % (min(recipe.active_index, len(recipe.hits) - 1) + 1))
+                                 'Zone_%02d' % (min(recipe.active_index, len(recipe.hits) - 1) + 1))
         context.scene.slicer.hit_target = owner
         for o in context.view_layer.objects:
             if o is not None:
@@ -1119,8 +1032,8 @@ def _hit_of(obj):
 
 class OBJECT_OT_slicer_hit_drop(bpy.types.Operator):
     bl_idname = "object.slicer_hit_drop"
-    bl_label = "Удалить удар"
-    bl_description = "Удалить этот удар: строку рецепта, его стрелку и сферу отвала"
+    bl_label = 'Delete impact'
+    bl_description = 'Delete this impact from the recipe along with its arrow and zone sphere.'
     bl_options = {"REGISTER", "UNDO"}
     uid: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
 
@@ -1136,9 +1049,8 @@ class OBJECT_OT_slicer_hit_drop(bpy.types.Operator):
 
 class OBJECT_OT_slicer_hit_remove(bpy.types.Operator):
     bl_idname = "object.slicer_hit_remove"
-    bl_label = "Убрать удар"
-    bl_description = ("Убрать удар из рецепта вместе с его стрелкой и сферой отвала. Свой "
-                      "объект-снаряд остаётся в сцене")
+    bl_label = 'Remove impact'
+    bl_description = ('Remove the impact from the recipe along with its arrow and sphere. Custom scene objects remain in the scene.')
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -1154,10 +1066,10 @@ class OBJECT_OT_slicer_hit_remove(bpy.types.Operator):
 
 class OBJECT_OT_slicer_hit_move(bpy.types.Operator):
     bl_idname = "object.slicer_hit_move"
-    bl_label = "Изменить порядок ударов"
+    bl_label = 'Reorder impacts'
     bl_options = {"REGISTER", "UNDO"}
-    direction: EnumProperty(items=[("UP", "Выше", "Применить раньше"),
-                                   ("DOWN", "Ниже", "Применить позже")], default="UP")
+    direction: EnumProperty(items=[("UP", 'Up', 'Apply earlier'),
+                                   ("DOWN", 'Down', 'Apply later')], default="UP")
 
     @classmethod
     def poll(cls, context):
@@ -1208,8 +1120,8 @@ def _current_family(context):
 
 class OBJECT_OT_slicer_remove(bpy.types.Operator):
     bl_idname = "object.slicer_remove"
-    bl_label = "Убрать куски"
-    bl_description = "Удалить все куски модели и вернуть оригинал"
+    bl_label = 'Remove pieces'
+    bl_description = 'Delete all fragments of the model and restore the original.'
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -1235,7 +1147,7 @@ class OBJECT_OT_slicer_remove(bpy.types.Operator):
             context.view_layer.objects.active = src
         context.scene.slicer.last_result = ""
         context.scene.slicer.last_note = ""
-        self.report({"INFO"}, "Удалено кусков: %d" % n)
+        self.report({"INFO"}, 'Removed pieces: %d' % n)
         return {"FINISHED"}
 
 
@@ -1268,23 +1180,18 @@ def _draw_stroke(op):
 
 class VIEW3D_OT_slicer_draw_cut(bpy.types.Operator):
     bl_idname = "view3d.slicer_draw_cut"
-    bl_label = "Нарисовать разрез"
-    bl_description = ("Провести линию по модели - разрез пойдёт по ней вглубь, как "
-                      "видит камера, с текущими настройками материала. Короткая "
-                      "линия продолжается прямо до края модели. Режутся только "
-                      "куски, по которым прошла линия")
+    bl_label = 'Draw cut'
+    bl_description = ('Draw a line across the model to create a cut in the current material, viewed from the camera. Short lines extend to the model edge. Only pieces crossed by the line are cut.')
     bl_options = {"REGISTER", "UNDO"}
 
     ragged: BoolProperty(
-        name="Рваный", default=False, options={"HIDDEN", "SKIP_SAVE"},
-        description="Трещина зигзагом и крошка вдоль неё")
+        name='Jagged', default=False, options={"HIDDEN", "SKIP_SAVE"},
+        description='Zigzag crack and small debris along it.')
 
     @classmethod
     def description(cls, context, properties):
         if properties.ragged:
-            return ("Провести линию - модель треснет вдоль неё по-настоящему: "
-                    "трещина виляет вокруг линии, от краёв откалываются клинья и "
-                    "крошка. Насколько - ползунки в этом же блоке")
+            return ('Draw a line for an irregular crack, adding wedges and small chips along its edges. Adjust these using the sliders in this section.')
         return cls.bl_description
 
     @classmethod
@@ -1296,7 +1203,7 @@ class VIEW3D_OT_slicer_draw_cut(bpy.types.Operator):
     def invoke(self, context, event):
         v = _view3d(context)
         if v is None:
-            self.report({"ERROR"}, "Нужно окно 3D-вида")
+            self.report({"ERROR"}, 'A 3D View is required.')
             return {"CANCELLED"}
         self.area, self.region, self.rv3d = v
         o = context.object
@@ -1311,9 +1218,8 @@ class VIEW3D_OT_slicer_draw_cut(bpy.types.Operator):
         self.drawing = False
         self.handle = bpy.types.SpaceView3D.draw_handler_add(_draw_stroke, (self,), "WINDOW",
                                                               "POST_PIXEL")
-        self.area.header_text_set("DESTROYER 4500%s: ЛКМ - провести линию разреза  ·  "
-                                  "ПКМ или Esc - отмена  ·  колесо/СКМ - вращать вид"
-                                  % (" · рваный" if self.ragged else ""))
+        self.area.header_text_set('DESTROYER 4500%s: LMB - draw cut line · RMB or Esc - cancel · wheel/MMB - orbit'
+                                  % (' · jagged' if self.ragged else ""))
         context.window.cursor_modal_set("KNIFE")
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
@@ -1357,11 +1263,11 @@ class VIEW3D_OT_slicer_draw_cut(bpy.types.Operator):
         from bpy_extras.view3d_utils import region_2d_to_origin_3d, region_2d_to_vector_3d
         from mathutils import Vector as V2
         if len(pts) < 2:
-            self.report({"WARNING"}, "Линия слишком короткая")
+            self.report({"WARNING"}, 'The line is too short.')
             return {"CANCELLED"}
         P2 = [V2((x, y)) for x, y in pts]
         if (P2[-1] - P2[0]).length < 8.0 and len(P2) < 4:
-            self.report({"WARNING"}, "Линия слишком короткая")
+            self.report({"WARNING"}, 'The line is too short.')
             return {"CANCELLED"}
         # carry the line on, straight, well past the model: the cut must split
         far = float(self.region.width + self.region.height) * 2.0
@@ -1382,7 +1288,7 @@ class VIEW3D_OT_slicer_draw_cut(bpy.types.Operator):
             if ok and obj is not None and obj.name in self.cands and obj not in hit:
                 hit.append(obj)
         if not hit:
-            self.report({"WARNING"}, "Линия не прошла по модели")
+            self.report({"WARNING"}, 'The line does not cross the model.')
             return {"CANCELLED"}
         s = context.scene.slicer
         prm = _params(s, context)
@@ -1402,7 +1308,7 @@ class VIEW3D_OT_slicer_draw_cut(bpy.types.Operator):
         finally:
             wm.progress_end()
         if not res["cut"]:
-            why = res["skipped"][0][1] if res["skipped"] else "линия ничего не разделила"
+            why = res["skipped"][0][1] if res["skipped"] else 'line did not divide any pieces'
             self.report({"WARNING"}, why)
             return {"CANCELLED"}
         created = [bpy.data.objects[n] for n in res["created"] if n in bpy.data.objects]
@@ -1412,7 +1318,7 @@ class VIEW3D_OT_slicer_draw_cut(bpy.types.Operator):
                 x.select_set(x in created)
         if created:
             context.view_layer.objects.active = created[0]
-        s.last_result = "%s: %d кусков -> %d" % ("Рваный разрез" if self.ragged else "Разрез по линии",
+        s.last_result = '%s: %d pieces -> %d' % ('Jagged cut' if self.ragged else 'Line cut',
                                                  res["cut"], res["pieces"])
         s.last_budget_note = res.get("budget_note") or ""
         s.last_note = s.last_budget_note
@@ -1425,11 +1331,8 @@ class VIEW3D_OT_slicer_draw_cut(bpy.types.Operator):
 
 class OBJECT_OT_slicer_select_cuts(bpy.types.Operator):
     bl_idname = "object.slicer_select_cuts"
-    bl_label = "Выделить сколы"
-    bl_description = ("Войти в Edit Mode на кусках и выделить только новые грани сколов: на "
-                      "выбранных кусках, а если их не выбрано - на всех кусках модели. В "
-                      "UV-редакторе будут видны ровно их острова - в своём квадрате, отдельно от "
-                      "основной развёртки")
+    bl_label = 'Select fracture faces'
+    bl_description = ('Enter Edit Mode on the pieces and select only the new fracture faces. Uses selected pieces, or all pieces if none are selected. Their UV islands appear in their own tile, separate from the existing layout.')
     bl_options = {"REGISTER", "UNDO"}
 
     @staticmethod
@@ -1471,14 +1374,14 @@ class OBJECT_OT_slicer_select_cuts(bpy.types.Operator):
         context.view_layer.objects.active = targets[0]
         context.tool_settings.mesh_select_mode = (False, False, True)
         bpy.ops.object.mode_set(mode="EDIT")
-        self.report({"INFO"}, "Выделено граней сколов: %d на %d кусках" % (n_sel, len(targets)))
+        self.report({"INFO"}, 'Selected %d fracture faces on %d pieces' % (n_sel, len(targets)))
         return {"FINISHED"}
 
 
 class OBJECT_OT_slicer_reset(bpy.types.Operator):
     bl_idname = "object.slicer_reset"
-    bl_label = "Вернуть настройки материала"
-    bl_description = "Поставить все ползунки так, как их задаёт выбранный материал"
+    bl_label = 'Reset material settings'
+    bl_description = 'Restore all sliders to the selected material preset.'
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
@@ -1550,13 +1453,8 @@ def _shape_jobs(context, cutters):
 
 class OBJECT_OT_slicer_shape_cut(bpy.types.Operator):
     bl_idname = "object.slicer_shape_cut"
-    bl_label = "Вырезать формой"
-    bl_description = ("Вырезать в модели форму резака - ЗАКРЫТОГО меша с флагом «Резак-форма», "
-                      "воткнутого в модель. Стенки ломаются по материалу сверху: скол, бугры, "
-                      "края, детализация, волокна, у металла загиб. Слайс оставляет внутреннее "
-                      "куском, без него - дыра. Режется активная модель и её куски; если "
-                      "активен резак - всё, во что он воткнут. Стенки разворачиваются в "
-                      "квадрат сколов")
+    bl_label = 'Cut with shape'
+    bl_description = ("Use a custom closed mesh marked as a Shape Cutter to make a cut with the selected material's fracture settings. Slice keeps the interior as a piece, otherwise an opening remains. Cut the active model or, if a cutter is active, all models it intersects. New walls use the fracture UV tile.")
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -1568,7 +1466,7 @@ class OBJECT_OT_slicer_shape_cut(bpy.types.Operator):
         cutters = _shape_cutters(context)
         jobs = _shape_jobs(context, cutters)
         if not jobs:
-            self.report({"WARNING"}, "Резаки ни во что не воткнуты")
+            self.report({"WARNING"}, 'No cutters intersect a model.')
             return {"CANCELLED"}
         prm = _params(s, context)
         _bake_families(context, [t for t, _n in jobs])
@@ -1584,7 +1482,7 @@ class OBJECT_OT_slicer_shape_cut(bpy.types.Operator):
         finally:
             wm.progress_end()
         if not res["cut"]:
-            why = res["skipped"][0][1] if res["skipped"] else "резак не задел модель"
+            why = res["skipped"][0][1] if res["skipped"] else 'cutter did not intersect the model'
             self.report({"WARNING"}, why)
             return {"CANCELLED"}
         if s.shape_hide_cutter:
@@ -1599,8 +1497,8 @@ class OBJECT_OT_slicer_shape_cut(bpy.types.Operator):
                 x.select_set(x in created)
         if created:
             context.view_layer.objects.active = created[0]
-        s.last_result = "Вырез формой: %d объект. -> %d кусков" % (res["cut"], res["pieces"])
-        s.last_note = ("не задеты: " + ", ".join(n for n, _w in res["skipped"])) if res["skipped"] else ""
+        s.last_result = 'Shape cut: %d objects -> %d pieces' % (res["cut"], res["pieces"])
+        s.last_note = ('not intersected: ' + ", ".join(n for n, _w in res["skipped"])) if res["skipped"] else ""
         s.last_cut_vertices = res.get("new_vertices", 0)
         self.report({"INFO"}, "DESTROYER 4500: " + s.last_result)
         return {"FINISHED"}
@@ -1685,34 +1583,34 @@ class VIEW3D_PT_slicer(bpy.types.Panel):
         fam = _current_family(context)
         src = _source_of(obj) if piece else (_family_source(fam) if fam else None)
         if piece:
-            box = _card(layout, "Кусок объекта «%s»" % (src.name if src else "?"), icon_value=IC.id("piece"))
+            box = _card(layout, 'Piece of "%s"' % (src.name if src else "?"), icon_value=IC.id("piece"))
         elif model:
             box = _card(layout, "«%s»" % obj.name, icon="OUTLINER_OB_MESH")
         elif src is not None:
-            box = _card(layout, "Куски «%s»" % src.name, icon_value=IC.id("piece"))
+            box = _card(layout, 'Pieces of "%s"' % src.name, icon_value=IC.id("piece"))
         else:
-            box = _card(layout, "Выберите меш-объект", icon="INFO")
+            box = _card(layout, 'Select a mesh object.', icon="INFO")
         col = box.column(align=True)
         col.scale_y = 1.3
-        col.operator("object.slicer_fracture", text="Разрезать этот кусок" if piece else "Разрезать",
+        col.operator("object.slicer_fracture", text='Fracture this piece' if piece else 'Fracture',
                      icon_value=IC.id("piece" if piece else "fracture"))
         r = col.row(align=True)
-        r.operator("object.slicer_recut", text="Перерезать весь объект", icon_value=IC.id("recut"))
+        r.operator("object.slicer_recut", text='Recut entire object', icon_value=IC.id("recut"))
         op = r.operator("object.slicer_recut", text="", icon_value=IC.id("reroll"))
         op.reroll = True
-        col.operator("object.slicer_remove", text="Убрать куски", icon_value=IC.id("remove"))
-        box.operator("object.slicer_select_cuts", text="Выделить сколы", icon_value=IC.id("select_cuts"))
+        col.operator("object.slicer_remove", text='Remove pieces', icon_value=IC.id("remove"))
+        box.operator("object.slicer_select_cuts", text='Select fracture faces', icon_value=IC.id("select_cuts"))
         if helper:
             owner, index, hit = _hit_of(obj)
             row = box.row(align=True)
             if hit is None:
-                row.label(text="Стрелка без удара", icon="EMPTY_SINGLE_ARROW")
+                row.label(text='Arrow without impact', icon="EMPTY_SINGLE_ARROW")
                 row.operator("object.delete", text="", icon="X")
             elif obj.get(ZONE_TAG):
-                row.label(text="Сфера удара %d · «%s»" % (index + 1, owner.name), icon="MESH_UVSPHERE")
+                row.label(text='Impact zone %d · "%s"' % (index + 1, owner.name), icon="MESH_UVSPHERE")
                 box.prop(hit, "zone_radius")
             else:
-                row.label(text="Удар %d · «%s»" % (index + 1, owner.name), icon="EMPTY_SINGLE_ARROW")
+                row.label(text='Impact %d · "%s"' % (index + 1, owner.name), icon="EMPTY_SINGLE_ARROW")
                 row.operator("object.slicer_hit_drop", text="", icon="X").uid = hit.uid
 
         box = layout.box()
@@ -1746,22 +1644,22 @@ class _Section:
 class VIEW3D_PT_slicer_relief(_Section, bpy.types.Panel):
     """The relief of break faces already cut, live: right under Boom, which
     spreads the pieces to show them."""
-    bl_label = "Рельеф сколов"
+    bl_label = 'Fracture relief'
     bl_idname = "VIEW3D_PT_slicer_relief"
     flag = "relief"
 
     def draw(self, context):
         layout = self.layout
         holder = _relief_holder(context)
-        box = _card(layout, "Рельеф готовых сколов — вживую", icon="MOD_DISPLACE")
+        box = _card(layout, 'Live relief on existing fracture faces', icon="MOD_DISPLACE")
         if holder is None:
-            _hint(box, "Разрежьте модель: рельеф меняется", "на готовых кусках, без перереза",
+            _hint(box, 'Fracture the model first; adjust relief', 'on finished pieces without recutting.',
                   icon="INFO")
             return
         members = _relief_family(holder)
         able = RF.capable(members)
         if not able:
-            _hint(box, "Куски разрезаны старой версией:", "перережьте модель - рельеф заработает",
+            _hint(box, 'These pieces were cut with an older version.', 'Recut the model to enable relief.',
                   icon="INFO")
             return
         r = holder.slicer_relief
@@ -1779,19 +1677,19 @@ class VIEW3D_PT_slicer_relief(_Section, bpy.types.Panel):
         row.prop(r, "ripple", text=PR.word("relief_ripple", r.ripple), slider=True)
         unit, grid = RF.scale(able)
         if r.depth > 0.0 and RF.wavelength(r.size, unit, grid)[1]:
-            _hint(box, "Мельче не даёт сетка сколов: «Скол»", "или «Детализация» выше и перерезать",
+            _hint(box, 'The fracture mesh limits finer detail.', 'Increase Fracture or Detail and recut.',
                   icon="INFO")
         pending = RF.pending(members, LOD.DENSE)
         row = box.row()
         row.scale_y = 1.2
         row.alert = pending
         row.operator("object.slicer_relief_apply", icon="CHECKMARK")
-        _hint(box, "Соседи меняются вместе: стыки и контур", "трещин на коже на месте. UV сколов -",
-              "заново при «Применить»")
+        _hint(box, 'Neighbors change together, preserving fit and', 'exterior crack outlines. Fracture UVs',
+              'are regenerated when applied.')
 
 
 class VIEW3D_PT_slicer_look(_Section, bpy.types.Panel):
-    bl_label = "Форма кусков"
+    bl_label = 'Piece shape'
     bl_idname = "VIEW3D_PT_slicer_look"
     flag = "look"
 
@@ -1799,12 +1697,12 @@ class VIEW3D_PT_slicer_look(_Section, bpy.types.Panel):
         layout = self.layout
         s = context.scene.slicer
         p = PR.PRESETS[s.preset]
-        box = _card(layout, "Куски", icon_value=IC.id("piece"))
+        box = _card(layout, 'Pieces', icon_value=IC.id("piece"))
         col = box.column(align=True)
         col.prop(s, "pieces")
         _slider(col, s, "variation")
         _slider(col, s, "chaos")
-        box = _card(layout, "Скол", icon="MOD_DISPLACE")
+        box = _card(layout, 'Fracture', icon="MOD_DISPLACE")
         col = box.column(align=True)
         _slider(col, s, "roughness")
         _slider(col, s, "bump_size", enabled=s.roughness > 0.0)
@@ -1815,16 +1713,16 @@ class VIEW3D_PT_slicer_look(_Section, bpy.types.Panel):
         if s.preset == "METAL":
             _slider(col, s, "crumple", enabled=not s.seamless)
         if s.seamless:
-            _hint(box, "Края встык: целая модель без трещин")
+            _hint(box, 'Tight edges: intact model without visible cracks')
         if p["pattern"] == "GRAIN" or p["style"] == "FIBRE":
-            box = _card(layout, "Волокна", icon_value=IC.id("mat_wood"))
+            box = _card(layout, 'Grain direction', icon_value=IC.id("mat_wood"))
             col = box.column(align=True)
             col.row(align=True).prop(s, "grain_axis", expand=True)
             _slider(col, s, "grain_length")
 
 
 class VIEW3D_PT_slicer_detail(_Section, bpy.types.Panel):
-    bl_label = "Детализация"
+    bl_label = 'Detail'
     bl_idname = "VIEW3D_PT_slicer_detail"
     flag = "detail"
 
@@ -1832,7 +1730,7 @@ class VIEW3D_PT_slicer_detail(_Section, bpy.types.Panel):
         layout = self.layout
         s = context.scene.slicer
         obj = context.object
-        box = _card(layout, "Сетка сколов", icon="MESH_GRID")
+        box = _card(layout, 'Fracture mesh', icon="MESH_GRID")
         col = box.column(align=True)
         col.row(align=True).prop(s, "detail", expand=True)
         row = col.row(align=True)
@@ -1842,18 +1740,18 @@ class VIEW3D_PT_slicer_detail(_Section, bpy.types.Panel):
             op = row.operator("object.slicer_recut", text="", icon_value=IC.id("reroll"))
             op.reroll = True
 
-        box = _card(layout, "Ограничитель сколов", icon="VERTEXSEL")
+        box = _card(layout, 'Vertex budget', icon="VERTEXSEL")
         col = box.column(align=True)
-        col.label(text="Лимит новых вершин (0 — без лимита):")
+        col.label(text='New vertex limit (0 = unlimited):')
         col.prop(s, "cut_vertex_limit")
         col.prop(s, "line_vertex_limit")
-        _hint(box, "Разрез подстраивается под лимит сам", "Исходная сетка в лимит не входит")
+        _hint(box, 'Source mesh is excluded from the budget.', 'Cut adapts to the budget automatically.')
         info = box.column()
         info.scale_y = 0.85
         if obj is not None and obj.type == "MESH":
-            info.label(text="В активной сетке: %s вершин" % format(len(obj.data.vertices), ",").replace(",", " "),
+            info.label(text='Active mesh: %s vertices' % format(len(obj.data.vertices), ",").replace(",", " "),
                        icon="OUTLINER_OB_MESH")
-        info.label(text="Добавлено последним разрезом: %s" %
+        info.label(text='Added by last cut: %s' %
                    format(s.last_cut_vertices, ",").replace(",", " "), icon="ADD")
         if s.last_budget_note:
             note = box.column()
@@ -1861,7 +1759,7 @@ class VIEW3D_PT_slicer_detail(_Section, bpy.types.Panel):
             for line in _wrap(s.last_budget_note, 44):
                 note.label(text=line)
 
-        box = _card(layout, "Упростить сколы кусков", icon="MOD_DECIM")
+        box = _card(layout, 'Simplify fracture faces', icon="MOD_DECIM")
         pieces = _selected_pieces(context)
         act = obj if obj is not None and obj in pieces else (pieces[0] if pieces else None)
         col = box.column()
@@ -1869,16 +1767,16 @@ class VIEW3D_PT_slicer_detail(_Section, bpy.types.Panel):
         if act is not None:
             col.prop(act, "slicer_decimate", slider=True)
             tris = sum(len(o.data.loops) - 2 * len(o.data.polygons) for o in pieces)
-            col.label(text="Выбрано кусков: %d · %s треуг." % (len(pieces), format(tris, ",").replace(",", " ")),
+            col.label(text='Selected pieces: %d · %s tris' % (len(pieces), format(tris, ",").replace(",", " ")),
                       icon="MESH_DATA")
-            _hint(box, "Оболочка и UV-острова на месте")
+            _hint(box, 'Exterior surface and UV islands remain unchanged.')
         else:
-            _hint(box, "Выберите кусок - один, несколько", "или все (A): ползунок для них", icon="INFO")
+            _hint(box, 'Select one or more pieces,', 'or all (A); slider affects selected pieces.', icon="INFO")
         waiting = sum(1 for o in pieces if o.get(LOD.DENSE) is not None)
         row = box.row()
         row.alert = waiting > 0
         row.operator("object.slicer_decimate_apply", icon="CHECKMARK",
-                     text="Применить упрощение (%d)" % waiting if waiting else "Применить упрощение")
+                     text='Apply simplification (%d)' % waiting if waiting else 'Apply simplification')
 
 
 class SLICER_UL_impacts(bpy.types.UIList):
@@ -1888,13 +1786,13 @@ class SLICER_UL_impacts(bpy.types.UIList):
         obj = item.object if _in_scene(item.object) else None
         kind = ("ERROR" if obj is None else
                 "EMPTY_SINGLE_ARROW" if obj.type == "EMPTY" else "OBJECT_DATA")
-        row.label(text="%d  %s" % (index + 1, obj.name if obj else "нет снаряда"), icon=kind)
+        row.label(text="%d  %s" % (index + 1, obj.name if obj else 'no impact object'), icon=kind)
         word = PR.word("strength", item.strength).split(": ")[-1]
         row.label(text="%s %.1f" % (word, item.strength))
 
 
 class VIEW3D_PT_slicer_impacts(_Section, bpy.types.Panel):
-    bl_label = "Точки удара — по порядку"
+    bl_label = 'Impact markers - ordered'
     bl_idname = "VIEW3D_PT_slicer_impacts"
     flag = "impacts"
 
@@ -1902,10 +1800,10 @@ class VIEW3D_PT_slicer_impacts(_Section, bpy.types.Panel):
         layout = self.layout
         owner = _recipe_owner(context)
         if owner is None:
-            layout.label(text="Выберите исходник или его кусок", icon="INFO")
+            layout.label(text='Select the source or one of its pieces.', icon="INFO")
             return
         recipe = owner.slicer_impacts
-        box = _card(layout, "Рецепт: " + owner.name, icon_value=IC.id("impact"))
+        box = _card(layout, 'Recipe: ' + owner.name, icon_value=IC.id("impact"))
         box.prop(recipe, "enabled")
         row = box.row()
         row.template_list("SLICER_UL_impacts", "", recipe, "hits", recipe, "active_index", rows=3)
@@ -1917,16 +1815,16 @@ class VIEW3D_PT_slicer_impacts(_Section, bpy.types.Panel):
         col.operator("object.slicer_hit_move", text="", icon="TRIA_DOWN").direction = "DOWN"
         col = box.column(align=True)
         if not recipe.hits:
-            col.operator("object.slicer_hit_add", text="Добавить удар", icon_value=IC.id("impact"))
-        col.operator("object.slicer_hit_add", text="Свой объект-снаряд",
+            col.operator("object.slicer_hit_add", text='Add impact', icon_value=IC.id("impact"))
+        col.operator("object.slicer_hit_add", text='Custom impact object',
                      icon="EYEDROPPER").create_marker = False
         if not recipe.hits:
-            _hint(box, "Ударов нет: раскол без места удара")
+            _hint(box, 'No impacts: fracture without an impact effect.')
             return
 
         index = min(recipe.active_index, len(recipe.hits) - 1)
         hit = recipe.hits[index]
-        box = _card(layout, "Удар %d" % (index + 1), icon="EMPTY_SINGLE_ARROW")
+        box = _card(layout, 'Impact %d' % (index + 1), icon="EMPTY_SINGLE_ARROW")
         box.enabled = recipe.enabled
         col = box.column(align=True)
         col.prop(hit, "object", icon="EMPTY_SINGLE_ARROW")
@@ -1941,26 +1839,26 @@ class VIEW3D_PT_slicer_impacts(_Section, bpy.types.Panel):
         info = box.column()
         info.scale_y = 0.8
         if not _in_scene(hit.object):
-            info.label(text="Выберите снаряд", icon="INFO")
+            info.label(text='Choose an impact object.', icon="INFO")
         elif not passes:
             info.alert = True
-            info.label(text="Не достаёт до модели: удлините стрелку", icon="ERROR")
+            info.label(text='Marker does not intersect the model.', icon="ERROR")
         else:
             last = passes[-1]
             total = sum(p.thickness for p in passes)
-            state = ("насквозь" if last.through else
-                     "застрял, тыл отколется" if last.scab else "застрял внутри")
-            info.label(text="%s из %s: %s" % (
+            state = ('through' if last.through else
+                     'inside, with back-face chip' if last.scab else 'inside')
+            info.label(text='%s of %s: %s' % (
                 _length(sum(p.depth for p in passes)), _length(total), state), icon="INFO")
             if hit.caliber_auto and "calibre" in _TRACE_CACHE:
-                info.label(text="калибр по объекту: %s" % _length(_TRACE_CACHE["calibre"]))
+                info.label(text='size from object: %s' % _length(_TRACE_CACHE["calibre"]))
 
-        sub = _card(box, "Сфера отвала", icon="MESH_UVSPHERE")
+        sub = _card(box, 'Fracture zone sphere', icon="MESH_UVSPHERE")
         row = sub.row(align=True)
         if _in_scene(hit.zone):
             row.prop(hit, "zone_radius")
         else:
-            row.label(text="Зоны нет: разносит по физике")
+            row.label(text='No zone: apply normal fracture.')
         row.operator("object.slicer_zone", text="", icon="RESTRICT_SELECT_OFF")
         col = box.column(align=True)
         col.prop(hit, "focus", text=PR.word("focus", hit.focus), slider=True)
@@ -1973,30 +1871,30 @@ class VIEW3D_PT_slicer_impacts(_Section, bpy.types.Panel):
         row.scale_y = 1.3
         pending = _hits_pending(owner)
         row.alert = pending
-        row.operator("object.slicer_recut", text="Пересчитать удары — есть изменения" if pending
-                     else "Пересчитать удары", icon_value=IC.id("recut"))
+        row.operator("object.slicer_recut", text='Recalculate impacts - changes pending' if pending
+                     else 'Recalculate impacts', icon_value=IC.id("recut"))
 
 
 class VIEW3D_PT_slicer_draw(_Section, bpy.types.Panel):
     """The two drawing tools, apart from the fracture so they read as their own thing."""
-    bl_label = "Рисовать разрез"
+    bl_label = 'Draw cut'
     bl_idname = "VIEW3D_PT_slicer_draw"
     flag = "draw"
 
     def draw(self, context):
         layout = self.layout
         s = context.scene.slicer
-        box = _card(layout, "Нож", icon_value=IC.id("draw_line"))
+        box = _card(layout, 'Cutter', icon_value=IC.id("draw_line"))
         col = box.column(align=True)
         col.scale_y = 1.4
-        op = col.operator("view3d.slicer_draw_cut", text="Ровный разрез",
+        op = col.operator("view3d.slicer_draw_cut", text='Straight cut',
                           icon_value=IC.id("draw_line"))
         op.ragged = False
-        op = col.operator("view3d.slicer_draw_cut", text="Рваный разрез",
+        op = col.operator("view3d.slicer_draw_cut", text='Jagged cut',
                           icon_value=IC.id("draw_ragged"))
         op.ragged = True
-        _hint(box, "Режет вглубь так, как видит камера", icon="VIEW_CAMERA")
-        box = _card(layout, "Рваный разрез", icon_value=IC.id("draw_ragged"))
+        _hint(box, 'Cuts into the model as viewed from the camera.', icon="VIEW_CAMERA")
+        box = _card(layout, 'Jagged cut', icon_value=IC.id("draw_ragged"))
         col = box.column(align=True)
         _slider(col, s, "jag")
         _slider(col, s, "chips")
@@ -2017,7 +1915,7 @@ def _is_closed(obj):
 
 class VIEW3D_PT_slicer_shape(_Section, bpy.types.Panel):
     """A hole - or a slice - the shape of the artist's own closed mesh."""
-    bl_label = "Вырезать формой"
+    bl_label = 'Cut with shape'
     bl_idname = "VIEW3D_PT_slicer_shape"
     flag = "shape"
 
@@ -2025,28 +1923,28 @@ class VIEW3D_PT_slicer_shape(_Section, bpy.types.Panel):
         layout = self.layout
         s = context.scene.slicer
         obj = context.object
-        box = _card(layout, "Резак", icon="MOD_BOOLEAN")
+        box = _card(layout, 'Shape cutter', icon="MOD_BOOLEAN")
         if obj is not None and obj.type == "MESH" and not _is_marker(obj):
             flagged = obj.slicer_shape_cutter
             box.prop(obj, "slicer_shape_cutter", toggle=True, icon="MOD_BOOLEAN",
-                     text=("«%s» — резак" if flagged else "Сделать «%s» резаком") % obj.name)
+                     text=('"%s" is a cutter' if flagged else 'Make "%s" a cutter') % obj.name)
             if flagged and not _is_closed(obj):
                 warn = box.column()
                 warn.alert = True
-                warn.label(text="Резак не закрыт: нужна закрытая геометрия", icon="ERROR")
+                warn.label(text='Open cutter: closed geometry required.', icon="ERROR")
         n = len(_shape_cutters(context))
-        _hint(box, "Видимых резаков: %d" % n if n else "Резаков нет: отметьте закрытый меш",
-              "Резак — только закрытая геометрия", icon="INFO")
-        box = _card(layout, "Вырез", icon="SELECT_SUBTRACT")
+        _hint(box, 'Visible cutters: %d' % n if n else 'No cutters: mark a closed mesh.',
+              'Cutters must be closed meshes.', icon="INFO")
+        box = _card(layout, 'Cut', icon="SELECT_SUBTRACT")
         col = box.column(align=True)
         col.scale_y = 1.4
         col.alert = n > 0
         col.operator("object.slicer_shape_cut", icon="SELECT_SUBTRACT",
-                     text="Вырезать формой (резаков: %d)" % n if n else "Вырезать формой")
+                     text='Cut with shape (%d cutters)' % n if n else 'Cut with shape')
         col = box.column(align=True)
         col.prop(s, "shape_keep_plug", toggle=True, icon="MESH_CUBE")
         col.prop(s, "shape_hide_cutter", toggle=True, icon="HIDE_ON")
-        _hint(box, "Стенки — по материалу сверху")
+        _hint(box, 'Wall style follows the selected material.')
 
 
 DECIM_MOD = "DESTROYER сколы"
@@ -2163,7 +2061,7 @@ def _migrate_lod():
             elif obj.get(LOD.DENSE) is not None and "slicer_decimate" not in obj:
                 _set_lod_value(obj, ratio)          # 3.4-3.5 kept the value on the scene
     if done:
-        print("DESTROYER 4500: старое упрощение сколов заменено на %d кусках" % done)
+        print('DESTROYER 4500: migrated old fracture simplification on %d pieces' % done)
     return None
 
 
@@ -2278,10 +2176,8 @@ def _relief_holder(context):
 
 class OBJECT_OT_slicer_relief_apply(bpy.types.Operator):
     bl_idname = "object.slicer_relief_apply"
-    bl_label = "Применить рельеф"
-    bl_description = ("Оставить рельеф сколов таким, как сейчас: развёртка сдвинутых сколов "
-                      "делается заново и раскладывается в квадрат сколов. Кнопка горит красным, "
-                      "пока рельеф не применён. Новый разрез этих кусков применяет его сам")
+    bl_label = 'Apply relief'
+    bl_description = ('Keep the current fracture relief. The moved faces are unwrapped again and packed into the fracture tile. The button stays red until the relief is applied. Recutting automatically applies it.')
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -2294,14 +2190,14 @@ class OBJECT_OT_slicer_relief_apply(bpy.types.Operator):
         members = _relief_family(_relief_holder(context))
         t0 = time.time()
         n = _bake_relief(context, members)
-        self.report({"INFO"}, "Рельеф применён: %d кусков, %.1f с" % (n, time.time() - t0))
+        self.report({"INFO"}, 'Relief applied: %d pieces, %.1f s' % (n, time.time() - t0))
         return {"FINISHED"}
 
 
 class OBJECT_OT_slicer_relief_reroll(bpy.types.Operator):
     bl_idname = "object.slicer_relief_reroll"
-    bl_label = "Другой рельеф"
-    bl_description = "Другой рисунок рельефа: новое случайное число, куски те же"
+    bl_label = 'New relief variant'
+    bl_description = 'Choose a new random relief pattern while keeping the same pieces.'
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -2320,11 +2216,8 @@ class OBJECT_OT_slicer_relief_reroll(bpy.types.Operator):
 
 class OBJECT_OT_slicer_decimate_apply(bpy.types.Operator):
     bl_idname = "object.slicer_decimate_apply"
-    bl_label = "Применить упрощение"
-    bl_description = ("Оставить сколы выбранных кусков такими, как сейчас, и выбросить их полные "
-                      "версии. Кнопка горит красным, пока у выбранных кусков упрощение не "
-                      "запечено. Наружная поверхность не менялась; сколы соседних кусков "
-                      "прорежены каждый сам по себе")
+    bl_label = 'Apply simplification'
+    bl_description = ("Keep the selected pieces' current fracture surfaces and discard their full-detail versions. The button stays red until the simplification is applied. Exterior surfaces remain unchanged; each fracture mesh is reduced independently.")
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -2333,12 +2226,12 @@ class OBJECT_OT_slicer_decimate_apply(bpy.types.Operator):
 
     def execute(self, context):
         done = _bake_lod(_selected_pieces(context))
-        self.report({"INFO"}, "Упрощение запечено в %d кусков" % done)
+        self.report({"INFO"}, 'Simplification applied to %d pieces' % done)
         return {"FINISHED"}
 
 
 class VIEW3D_PT_slicer_more(_Section, bpy.types.Panel):
-    bl_label = "Тонкая настройка"
+    bl_label = 'Advanced settings'
     bl_idname = "VIEW3D_PT_slicer_more"
     bl_options = {"DEFAULT_CLOSED"}
     flag = "more"
@@ -2346,16 +2239,16 @@ class VIEW3D_PT_slicer_more(_Section, bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         s = context.scene.slicer
-        box = _card(layout, "Развёртка сколов", icon="UV")
+        box = _card(layout, 'Fracture UV unwrap', icon="UV")
         col = box.column(align=True)
         col.prop(s, "uv_tile", icon="UV")
         col.prop(s, "uv_method", icon="UV_DATA")
         col.prop(s, "uv_margin_px")
-        box = _card(layout, "Материал и тени", icon="MATERIAL")
+        box = _card(layout, 'Material and shading', icon="MATERIAL")
         col = box.column(align=True)
         col.prop(s, "inside_material", icon="MATERIAL")
         col.prop(s, "flat_shading", toggle=True, icon="SHADING_SOLID")
-        box = _card(layout, "Геометрия", icon="MESH_DATA")
+        box = _card(layout, 'Geometry', icon="MESH_DATA")
         col = box.column(align=True)
         col.prop(s, "shell_thickness")
         col.prop(s, "simplify_cuts", toggle=True, icon="MOD_DECIM")
@@ -2407,19 +2300,12 @@ def register():
         bpy.app.handlers.depsgraph_update_post.append(_on_depsgraph)
     bpy.app.timers.register(_migrate_lod, first_interval=0.5)   # the file open right now
     bpy.types.Object.slicer_decimate = FloatProperty(
-        name="Сколы: полигонов", default=1.0, min=0.02, max=1.0, subtype="FACTOR",
+        name='Fracture polygon ratio', default=1.0, min=0.02, max=1.0, subtype="FACTOR",
         update=_on_piece_lod,
-        description="Живое упрощение граней сколов у выбранных кусков (1 - как есть), у "
-                    "каждого куска своё значение. Края островов, оболочка и её UV не "
-                    "трогаются, острова остаются на месте в квадрате сколов. «Применить» "
-                    "запекает результат")
+        description="Live simplification of selected pieces' fracture faces (1 = unchanged). Each piece has its own value. UV island boundaries and exterior geometry remain intact. Apply commits the result.")
     bpy.types.Object.slicer_shape_cutter = BoolProperty(
-        name="Резак-форма", default=False, update=_on_cutter_flag,
-        description="ТОЛЬКО ЗАКРЫТАЯ ГЕОМЕТРИЯ: замкнутый меш без дыр, все стенки на месте "
-                    "(плоскость или открытая оболочка не режут - дайте толщину экструзией "
-                    "или Solidify).\nЭтот меш становится резаком: «Вырезать формой» вырежет "
-                    "его форму в модели, в которую он воткнут, со сколом выбранного материала. "
-                    "Резак показывается каркасом и не рендерится")
+        name='Shape cutter', default=False, update=_on_cutter_flag,
+        description='CLOSED GEOMETRY ONLY: a watertight mesh with no holes. Open shells and planes need thickness from Extrude or Solidify.\nThis mesh becomes a cutter: Cut With Shape creates a material-style cut where it intersects the model. The cutter is displayed as wireframe and hidden from renders.')
 
 
 def unregister():
