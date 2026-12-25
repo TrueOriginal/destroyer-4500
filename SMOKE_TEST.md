@@ -7,3 +7,9 @@ This is a minimal local smoke test, not a speed benchmark or compatibility certi
 
 ## English localization (3.7.3)
 Re-ran clean-background registration, English RNA labels/tooltips, Stone cube fracture (3 pieces, source retained), and unregister on Blender 5.2.2. Passed.
+
+## Installation (3.7.3)
+Installed the exact public ZIP via Blender Preferences add-on installation in a separate factory-startup profile. Enable/disable passed. No changes were made to the regular user profile.
+
+## Documentation examples
+Actual Workbench frames rendered from the public 3.7.3 ZIP: Stone (8 pieces), Wood (7 pieces). Piece offsets for visual inspection only. No physics simulation is claimed.
